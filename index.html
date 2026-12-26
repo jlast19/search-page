@@ -86,10 +86,10 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   /* Second screen: typing */
   .typing { position:absolute; inset:0; z-index:5; overflow:hidden; background:var(--c-212025); opacity:0; visibility:hidden; transition:opacity .15s ease-out, visibility 0s .15s; }
   .typing.on { opacity:1; visibility:visible; transition:opacity .15s ease-out; }
-  .typing input { position:absolute; left:calc(128 / 924 * 100cqw); top:calc(130 / 924 * 100cqw); width:calc(680 / 924 * 100cqw); height:calc(102 / 924 * 100cqw); padding:0; border:0; outline:0; border-radius:0; background:none; color:var(--c-eaebf0); font:400 max(16px, calc(41 / 924 * 100cqw)) "Google Sans",-apple-system,"Segoe UI",sans-serif; }
+  .typing input { position:absolute; left:calc(128 / 924 * 100cqw); top:calc(130 / 924 * 100cqw - var(--up, 0px)); width:calc(680 / 924 * 100cqw); height:calc(102 / 924 * 100cqw); padding:0; border:0; outline:0; border-radius:0; background:none; color:var(--c-eaebf0); font:400 max(16px, calc(41 / 924 * 100cqw)) "Google Sans",-apple-system,"Segoe UI",sans-serif; }
   .typing [data-q], .typing [data-act] { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   /* --up: how far below the top of the screen the page starts (the clock area on some iPhone setups) */
-  .typing > svg:first-child, .typing input { transform:translateY(calc(-1 * var(--up, 0px))); }
+  .typing > svg:first-child { transform:translateY(calc(-1 * var(--up, 0px))); }
   /* Phones bring their own keyboard, so the drawn one is only for computers */
   .keys { position:absolute; left:0; bottom:0; }
   @media (pointer:coarse) { .keys { display:none; } }
@@ -425,8 +425,23 @@ function clockArea() {
   const gap = screen.height - app.offsetHeight;
   return navigator.standalone === true && inset === 0 && innerWidth < 600 && gap > 0 && gap <= 70 ? gap : 0;
 }
+/* Set ahead of time, so nothing on the typing page moves at the moment it opens */
+function placeTyping() { if (!typing.classList.contains('on')) typing.style.setProperty('--up', clockArea() + 'px'); }
+placeTyping();
+for (const ev of ['resize', 'pageshow']) addEventListener(ev, placeTyping);
+for (const ms of [320, 1020, 2520]) setTimeout(placeTyping, ms);
+/* iPhones can draw the letters too low when the keyboard opens and leave them there until the text changes.
+   Until the person types, change the text and put it straight back, which makes the iPhone draw them again. */
+function redrawLetters(text) {
+  if (!typing.classList.contains('on') || document.activeElement !== q || q.value !== text) return;
+  const from = q.selectionStart, to = q.selectionEnd;
+  q.value = text + ' ';
+  void q.offsetHeight;
+  q.value = text;
+  q.setSelectionRange(from, to);
+}
 function openTyping(text) {
-  typing.style.setProperty('--up', clockArea() + 'px');
+  placeTyping();
   app.style.height = app.offsetHeight + 'px';   /* hold the size steady while the keyboard slides in */
   q.value = text;
   updateSuggestions();
@@ -434,7 +449,9 @@ function openTyping(text) {
   typing.classList.add('on');
   q.focus({ preventScroll:true });          /* must happen inside the tap, or iPhones won't show the keyboard */
   q.setSelectionRange(q.value.length, q.value.length);
-  for (const ms of [50, 300, 700]) setTimeout(alignTop, ms);
+  let typed = false;
+  q.addEventListener('beforeinput', () => typed = true, { once:true });
+  for (const ms of [50, 300, 700]) setTimeout(() => { alignTop(); if (!typed) redrawLetters(text); }, ms);
 }
 function closeTyping() {
   typing.classList.remove('on');
