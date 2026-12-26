@@ -39,7 +39,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .bar { position:absolute; left:0; right:0; bottom:0; z-index:2; height:calc(195 / 924 * 100cqw); pointer-events:none; }
   .bar svg { position:absolute; inset:0; }
   .bar .l { stroke:#fff; } .bar text { fill:#fff; }
-  :is(.light, .onsite) .bar .l { stroke:#1c1c1e; } :is(.light, .onsite) .bar text { fill:#1c1c1e; }
+  .light .bar .l { stroke:#1c1c1e; } .light .bar text { fill:#1c1c1e; }
   .bar #barBack { pointer-events:auto; cursor:pointer; }
   .glass { position:absolute; top:calc(1 / 924 * 100cqw); height:calc(114 / 924 * 100cqw); border-radius:999px;
     background:linear-gradient(165deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)), rgba(30,31,36,.28);
@@ -108,11 +108,14 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   @media (prefers-color-scheme:light) {
     .clock { display:block; }
   }
-  :is(.light, .onsite) .glass { background:linear-gradient(165deg, rgba(255,255,255,.75), rgba(255,255,255,.35) 45%, rgba(255,255,255,.55)), rgba(240,242,247,.35);
+  .light .glass { background:linear-gradient(165deg, rgba(255,255,255,.75), rgba(255,255,255,.35) 45%, rgba(255,255,255,.55)), rgba(240,242,247,.35);
       box-shadow:inset 0 1px .5px #fff, inset 0 -1px .5px rgba(255,255,255,.8), inset 0 0 0 .5px rgba(0,0,0,.09), 0 4px 18px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.08); }
   /* StatsCross opens in here, under the glass bar. */
-  .site { position:absolute; inset:0; z-index:1; padding-top:calc(env(safe-area-inset-top) + 12px); background:#fff; opacity:0; visibility:hidden; transition:opacity .15s ease-out, visibility 0s .15s; }
+  /* The site ends just above the bar, as it does in Safari, with white behind the bar */
+  .site { position:absolute; inset:0; z-index:1; padding-top:calc(env(safe-area-inset-top) + 12px); padding-bottom:var(--site-end, calc(189 / 924 * 100cqw)); background:#fff; opacity:0; visibility:hidden; transition:opacity .15s ease-out, visibility 0s .15s; }
   .site iframe { display:block; width:100%; height:100%; border:0; background:#fff; }
+  /* Hides the "site build version" label pinned to the bottom of the site */
+  .site::after { content:""; position:absolute; left:0; right:0; bottom:0; height:calc(var(--site-end, calc(189 / 924 * 100cqw)) + 27px); pointer-events:none; background:linear-gradient(rgba(255,255,255,0), #fff 5px); }
   .onsite .site { opacity:1; visibility:visible; transition:opacity .15s ease-out; }
   .onsite .clock { display:none; }
   .below-clock .clock { display:none; }
@@ -121,10 +124,12 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   html.site-open { color-scheme:light; }
   html.site-open, .site-open body, .site-open .app { background:#fff; }
   .onsite .bar .glass { pointer-events:auto; }
+  /* The bar keeps the phone's color over the white site, like Safari's. The dark glass is solid there, in the exact shade it has over the dark pages. */
+  html:not(.light) .onsite .bar .glass { background:linear-gradient(165deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)), rgb(36,38,47); }
 
   /* Phones set to Reduce Transparency or Increase Contrast get solid buttons */
-  @media (prefers-reduced-transparency:reduce) { .glass, :is(.light, .onsite) .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; } }
-  @media (prefers-contrast:more) { .glass, :is(.light, .onsite) .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:inset 0 0 0 1.5px var(--ink); } .onsite .bar .glass { background:#f7f7f9; box-shadow:inset 0 0 0 1.5px #1c1c1e; } }
+  @media (prefers-reduced-transparency:reduce) { .glass, .light .glass, html:not(.light) .onsite .bar .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; } }
+  @media (prefers-contrast:more) { .glass, .light .glass, html:not(.light) .onsite .bar .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:inset 0 0 0 1.5px var(--ink); } }
 </style>
 </head>
 <body>
@@ -467,6 +472,21 @@ function whiteTop(on) {
   document.documentElement.classList.toggle('site-open', on);
   for (const [m, color] of themeMetas) m.content = on ? '#ffffff' : color;
 }
+/* How tall to make the site: it ends just above the bar, less a few pixels. The site fits its 12-row lists to this
+   height and leaves a small remainder under them; keeping that near 9px holds "Scroll to find yours" clear of the
+   build label below it, which .site::after covers. (220 and 267 = the site's space around a list, small and large phones.) */
+function fitSite(frame) {
+  $('site').style.removeProperty('--site-end');
+  const room = frame.clientHeight;
+  let height = 0;
+  for (let row = 28; row < 80; row++) {
+    const list = row * 12 + Math.round(row * .34) + 9;
+    for (const need of [220 + list, 267 + list]) {
+      if ((need >= 786) === (need === 267 + list) && need <= room) height = Math.max(height, need);
+    }
+  }
+  if (height) $('site').style.setProperty('--site-end', parseFloat(getComputedStyle($('site')).paddingBottom) + room - height + 'px');
+}
 function openSite() {
   if (app.classList.contains('onsite')) return;
   const frame = document.createElement('iframe');
@@ -474,6 +494,7 @@ function openSite() {
   frame.allow = 'clipboard-write; web-share; fullscreen';
   frame.src = $('statscross').href;
   $('site').replaceChildren(frame);
+  fitSite(frame);
   $('site').scrollTop = 0;
   app.classList.add('onsite');
   shrinkBar(false);
