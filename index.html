@@ -33,7 +33,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .app { position:relative; container-type:inline-size; display:flex; flex-direction:column; width:100%; height:100dvh; background:var(--c-232429); overflow:hidden; }
   main { position:relative; flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
   main::-webkit-scrollbar { display:none; }
-  .page { position:relative; }
+  .page { position:relative; margin-top:calc(-1 * var(--skip, 0px)); }   /* --skip: drops the blank clock space when the page already starts below the clock (App Clips) */
   /* Bottom bar: glass buttons floating over the page (sizes measured from the mockup) */
   .page { padding-bottom:calc(185 / 924 * 100cqw); }
   .bar { position:absolute; left:0; right:0; bottom:0; z-index:2; height:calc(195 / 924 * 100cqw); pointer-events:none; }
@@ -95,6 +95,8 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .site iframe { display:block; width:100%; height:100%; border:0; background:#fff; }
   .onsite .site { opacity:1; visibility:visible; transition:opacity .15s ease-out; }
   .onsite .clock { display:none; }
+  .below-clock .clock { display:none; }
+  .below-clock .site { padding-top:12px; }
   /* iPhones can color the clock area from the page behind, so that turns white too */
   html.site-open { color-scheme:light; }
   html.site-open, .site-open body, .site-open .app { background:#fff; }
@@ -330,6 +332,20 @@ addEventListener('scroll', () => { if (navigator.standalone === true && scrollY)
 for (const ms of [300, 1000, 2500]) setTimeout(fitScreen, ms);   /* iPhones can settle on a size late without saying so */
 
 
+/* App Clips and in-app browsers can start the page below the clock. The drawing already has 111 units of blank clock space, so drop it there. */
+function skipClockSpace() {
+  if ($('typing').classList.contains('on')) return;
+  const inset = parseFloat(getComputedStyle($('inset')).paddingTop) || 0;
+  const phone = matchMedia('(pointer:coarse)').matches && innerWidth < 600 && innerHeight > innerWidth && navigator.standalone !== true;
+  const below = phone && (inset === 0 || screen.height - innerHeight >= inset - 3);
+  const el = document.querySelector('.app');
+  el.classList.toggle('below-clock', below);
+  el.style.setProperty('--skip', below ? 111 / 924 * innerWidth + 'px' : '0px');
+}
+skipClockSpace();
+for (const ev of ['resize', 'pageshow']) addEventListener(ev, skipClockSpace);
+for (const ms of [300, 1000, 2500]) setTimeout(skipClockSpace, ms);
+
 /* ---- Second screen ---- */
 $('rows').innerHTML = [['no',' meghan trainor lyrics',622],['no','rad santa tracker',524],['no','rdstrom rack',439],['no','thing bundt cake',521],['no','rdstrom',339],['no','illirk',264]].map(([a, b, right], i) => {
   const y = 523 + Math.round(i * 113.8);
@@ -362,6 +378,7 @@ if (window.visualViewport) for (const ev of ['resize', 'scroll']) visualViewport
 
 /* Height of the clock area when the iPhone starts the page below it instead of behind it */
 function clockArea() {
+  if (app.classList.contains('below-clock')) return parseFloat(app.style.getPropertyValue('--skip')) || 0;
   const inset = parseFloat(getComputedStyle($('inset')).paddingTop) || 0;
   const gap = screen.height - app.offsetHeight;
   return navigator.standalone === true && inset === 0 && innerWidth < 600 && gap > 0 && gap <= 70 ? gap : 0;
