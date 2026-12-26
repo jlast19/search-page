@@ -73,7 +73,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   /* Phones bring their own keyboard, so the drawn one is only for computers */
   .keys { position:absolute; left:0; bottom:0; }
   @media (pointer:coarse) { .keys { display:none; } }
-  .popup { position:absolute; inset:0; z-index:10; display:grid; place-items:center; padding:32px; background:rgba(0,0,0,.6); transition:opacity .25s; }
+  .popup { cursor:pointer; -webkit-tap-highlight-color:transparent; position:absolute; inset:0; z-index:10; display:grid; place-items:center; padding:32px; background:rgba(0,0,0,.6); transition:opacity .25s; }
   .popup.out { opacity:0; }
   .popup div { width:100%; max-width:300px; padding:26px 22px; border-radius:22px; background:var(--c-3a3a3c); color:var(--ink); text-align:center; font-size:19px; line-height:26px; font-weight:700; box-shadow:0 18px 50px rgba(0,0,0,.5); }
 
@@ -573,11 +573,11 @@ if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requ
   }, true);
 }
 
-/* Pop-up: visible for the first 5 seconds */
-setTimeout(() => {
+/* Pop-up: stays until it is tapped */
+$("popup").addEventListener("click", () => {
   $('popup').classList.add('out');
   setTimeout(() => $('popup').remove(), 250);
-}, 5000);
+}, { once: true });
 </script>
 </body>
 </html>
