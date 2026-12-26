@@ -124,6 +124,10 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   html.site-open { color-scheme:light; }
   html.site-open, .site-open body, .site-open .app { background:#fff; }
   .onsite .bar .glass { pointer-events:auto; }
+  /* On StatsCross the microphone becomes Safari's reload arrow */
+  .reload, #barReload, .onsite .mic { display:none; }
+  .onsite .reload { display:inline; }
+  .onsite #barReload { display:inline; pointer-events:auto; cursor:pointer; }
   /* The bar keeps the phone's color over the white site, like Safari's. The dark glass is solid there, in the exact shade it has over the dark pages. */
   html:not(.light) .onsite .bar .glass { background:linear-gradient(165deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)), rgb(36,38,47); }
 
@@ -288,13 +292,15 @@ document.documentElement.classList.toggle('light', lightMode.matches);
       <path class="side" stroke-width="7.500" d="M144 1840 121.500 1862 144 1884"/>
       <path class="side" stroke-width="6" d="M252 1848.500H293M252 1863H293M252 1877H279"/>
       <g id="barIcon" stroke-width="5.500"><circle cx="432" cy="1861" r="12.500"/><path d="M441.500 1870.500 450 1879"/></g>
-      <g class="side" stroke-width="5.500"><rect x="646.500" y="1840" width="17" height="32" rx="8.500"/><path d="M638.500 1862v2.500a16.500 16.500 0 0 0 33 0V1862M655 1881V1886M646 1886.500H664"/></g>
+      <g class="side mic" stroke-width="5.500"><rect x="646.500" y="1840" width="17" height="32" rx="8.500"/><path d="M638.500 1862v2.500a16.500 16.500 0 0 0 33 0V1862M655 1881V1886M646 1886.500H664"/></g>
+      <g class="side reload" stroke-width="5.800"><path d="M672.900 1865.800A16.900 16.900 0 1 1 656 1848.900H663"/><path d="M655.900 1840.400 664.700 1849.400 655.700 1858.500"/></g>
       <g class="side" stroke-width="6.500"><path d="M768 1876h-3a8 8 0 0 1-8-8V1843a8 8 0 0 1 8-8H790a8 8 0 0 1 8 8v3"/><rect x="772" y="1849" width="42" height="42" rx="8"/></g>
     </g>
     <text id="barText" class="sys" x="461" y="1878.500" font-size="46" font-weight="500">no</text>
     <g class="l mini" id="miniIcon" stroke-width="4.9"><circle r="10.55"/><path stroke-width="6.7" d="M8.500 8.500 15 15"/></g>
     <text id="miniText" class="sys mini" y="1877.400" font-size="44" font-weight="565" letter-spacing=".6">no</text>
     <rect id="barBack" x="80" y="1807" width="115" height="112" fill="transparent"/>
+    <rect id="barReload" x="618" y="1807" width="94" height="112" fill="transparent"/>
   </svg>
   </div>
 
@@ -500,15 +506,19 @@ function openSite() {
   shrinkBar(false);
   whiteTop(true);
   $('barIcon').style.display = 'none';
-  $('barText').setAttribute('font-size', 40);
-  const width = fitText($('barText'), 'statscross.com', 310);
-  $('barText').setAttribute('x', 465 - width / 2);
+  /* the address, measured from Safari's bar */
+  const address = { x: 333, y: 1875.3, 'font-size': 38, 'font-weight': 600, textLength: 274 };
+  $('barText').textContent = 'statscross.com';
+  for (const name in address) $('barText').setAttribute(name, address[name]);
 }
 function closeSite() {
   app.classList.remove('onsite');
   whiteTop(false);
   $('barIcon').style.display = '';
   $('barText').setAttribute('font-size', 46);
+  $('barText').setAttribute('font-weight', 500);
+  $('barText').setAttribute('y', 1878.5);
+  $('barText').removeAttribute('textLength');
   setBar(lastSearch);
   setTimeout(() => { if (!app.classList.contains('onsite')) $('site').replaceChildren(); }, 200);
 }
@@ -518,6 +528,7 @@ $('statscross').addEventListener('click', e => {
   openSite();
 });
 $('barBack').addEventListener('click', () => { if (app.classList.contains('onsite')) closeSite(); else if (onResults) showPage(false); });
+$('barReload').addEventListener('click', () => { const frame = document.querySelector('#site iframe'); if (frame) frame.src = $('statscross').href; });
 document.fonts.ready.then(() => setBar(onResults ? lastSearch : 'no'));
 
 /* ---- Recent searches: kept only on this device ---- */
