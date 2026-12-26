@@ -50,6 +50,17 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .g1 { left:calc(79.5 / 924 * 100cqw); width:calc(116 / 924 * 100cqw); }
   .g2 { left:calc(212 / 924 * 100cqw); width:calc(500 / 924 * 100cqw); }
   .g3 { left:calc(728.5 / 924 * 100cqw); width:calc(116 / 924 * 100cqw); }
+  /* Scrolling down shrinks the bar to a small pill, like Safari's; scrolling up or tapping it brings it back */
+  .bar .glass, .bar svg, .bar::before { transition:all .34s cubic-bezier(.3,.75,.25,1); }
+  .bar svg { transform-origin:50.32% 29.74%; }
+  .bar .side { transition:opacity .16s; }
+  .bar.small svg { transform:translateY(calc(53 / 924 * 100cqw)) scale(.76); }
+  .bar.small .side { opacity:0; }
+  .bar.small #barBack { pointer-events:none; }
+  .bar.small::before { opacity:.6; }
+  .bar.small .g1 { opacity:0; transform:translate(calc(190 / 924 * 100cqw), calc(53 / 924 * 100cqw)) scale(.5); }
+  .bar.small .g3 { opacity:0; transform:translate(calc(-190 / 924 * 100cqw), calc(53 / 924 * 100cqw)) scale(.5); }
+  .bar.small .g2 { top:calc(75 / 924 * 100cqw); height:calc(72 / 924 * 100cqw); width:calc(var(--pill, 200) / 924 * 100cqw); left:calc((465 - var(--pill, 200) / 2) / 924 * 100cqw); pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   /* Tap area covering the whole StatsCross result */
   .hit { position:absolute; left:0; top:calc(482 / 924 * 100cqw); width:100%; height:calc(519 / 924 * 100cqw); -webkit-tap-highlight-color:rgba(255,255,255,.08); }
   .page.off { position:absolute; inset:0 0 auto; height:0; padding:0; overflow:hidden; visibility:hidden; }
@@ -81,7 +92,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
     body { display:grid; place-items:center; background:#000; }
     .app { width:402px; height:min(870px, calc(100dvh - 32px)); border-radius:44px; box-shadow:0 0 0 1px #48484a; }
   }
-  @media (prefers-reduced-motion:reduce) { .popup, .typing, .typing.on, .site, .onsite .site { transition:none !important; } }
+  @media (prefers-reduced-motion:reduce) { .popup, .typing, .typing.on, .site, .onsite .site, .bar .glass, .bar svg, .bar .side, .bar::before { transition:none !important; } }
 
   /* Light mode glass, and a soft shade so the iPhone's white clock can be read on a white page */
   .clock { display:none; position:absolute; inset:0 0 auto; height:env(safe-area-inset-top); z-index:6; pointer-events:none; background:linear-gradient(rgba(60,64,72,.62), rgba(60,64,72,.5) 70%, rgba(60,64,72,0)); }
@@ -260,11 +271,11 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   <div class="glass g1"></div><div class="glass g2"></div><div class="glass g3"></div>
   <svg viewBox="0 1805 924 195">
     <g class="l">
-      <path stroke-width="7.500" d="M144 1840 121.500 1862 144 1884"/>
-      <path stroke-width="6" d="M252 1848.500H293M252 1863H293M252 1877H279"/>
+      <path class="side" stroke-width="7.500" d="M144 1840 121.500 1862 144 1884"/>
+      <path class="side" stroke-width="6" d="M252 1848.500H293M252 1863H293M252 1877H279"/>
       <g id="barIcon" stroke-width="5.500"><circle cx="432" cy="1861" r="12.500"/><path d="M441.500 1870.500 450 1879"/></g>
-      <g stroke-width="5.500"><rect x="646.500" y="1840" width="17" height="32" rx="8.500"/><path d="M638.500 1862v2.500a16.500 16.500 0 0 0 33 0V1862M655 1881V1886M646 1886.500H664"/></g>
-      <g stroke-width="6.500"><path d="M768 1876h-3a8 8 0 0 1-8-8V1843a8 8 0 0 1 8-8H790a8 8 0 0 1 8 8v3"/><rect x="772" y="1849" width="42" height="42" rx="8"/></g>
+      <g class="side" stroke-width="5.500"><rect x="646.500" y="1840" width="17" height="32" rx="8.500"/><path d="M638.500 1862v2.500a16.500 16.500 0 0 0 33 0V1862M655 1881V1886M646 1886.500H664"/></g>
+      <g class="side" stroke-width="6.500"><path d="M768 1876h-3a8 8 0 0 1-8-8V1843a8 8 0 0 1 8-8H790a8 8 0 0 1 8 8v3"/><rect x="772" y="1849" width="42" height="42" rx="8"/></g>
     </g>
     <text id="barText" class="sys" x="461" y="1878.500" font-size="46" font-weight="500">no</text>
     <rect id="barBack" x="80" y="1807" width="115" height="112" fill="transparent"/>
@@ -420,8 +431,10 @@ function setBar(text) {
   const width = fitText($('barText'), text, 268), left = 465 - (width + 43) / 2;   /* icon and words stay centered together */
   $('barText').setAttribute('x', left + 43);
   $('barIcon').setAttribute('transform', `translate(${left - 417} 0)`);
+  document.querySelector('.bar').style.setProperty('--pill', Math.max(130, (width + 43) * .76 + 64));
 }
 function showPage(results) {
+  shrinkBar(false);
   onResults = results;
   $('home').classList.toggle('off', results);
   $('results').classList.toggle('off', !results);
@@ -446,6 +459,7 @@ function openSite() {
   $('site').replaceChildren(frame);
   $('site').scrollTop = 0;
   app.classList.add('onsite');
+  shrinkBar(false);
   whiteTop(true);
   $('barIcon').style.display = 'none';
   $('barText').setAttribute('font-size', 40);
@@ -562,6 +576,21 @@ function followPhone() {
 }
 lightMode.addEventListener('change', followPhone);
 for (const ev of ['visibilitychange', 'pageshow', 'focus']) (ev === 'visibilitychange' ? document : window).addEventListener(ev, followPhone);
+
+/* ---- The bottom bar shrinks on the way down and grows back on the way up ---- */
+let lastTop = 0, moved = 0;
+function shrinkBar(small) { document.querySelector('.bar').classList.toggle('small', small); moved = 0; }
+document.querySelector('main').addEventListener('scroll', e => {
+  if (app.classList.contains('onsite')) return;
+  const m = e.currentTarget, top = Math.min(Math.max(m.scrollTop, 0), m.scrollHeight - m.clientHeight);   /* ignore the bounce past either end */
+  const step = top - lastTop;
+  lastTop = top;
+  if (step * moved < 0) moved = 0;
+  moved += step;
+  if (top <= 2 || moved < -10) shrinkBar(false);
+  else if (moved > 18) shrinkBar(true);
+}, { passive: true });
+document.querySelector('.g2').addEventListener('click', () => shrinkBar(false));
 
 /* ---- Face down: laying the phone on its screen opens StatsCross in the real Safari app ---- */
 let askingMotion = false, faceDownSince = 0, faceDownDone = false;
