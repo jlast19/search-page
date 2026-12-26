@@ -22,10 +22,10 @@ document.documentElement.classList.toggle('light', lightMode.matches);
 </script>
 <style>
   /* Colors: dark matches the mockups; the light set is used when the phone is in light mode */
-  :root { color-scheme:light dark; --ink:#fff;
+  :root { color-scheme:dark; --ink:#fff;
     --c-0000fe:#0000fe; --c-161719:#161719; --c-1a1a1c:#1a1a1c; --c-203ca0:#203ca0; --c-212025:#212025; --c-232429:#232429; --c-2b2c31:#2b2c31; --c-343436:#343436; --c-3a3a3c:#3a3a3c; --c-44454b:#44454b; --c-48474c:#48474c; --c-4c4c4f:#4c4c4f; --c-4d4f54:#4d4f54; --c-4d5057:#4d5057; --c-525358:#525358; --c-555b75:#555b75; --c-717173:#717173; --c-727679:#727679; --c-77787e:#77787e; --c-8f9498:#8f9498; --c-99c3ff:#99c3ff; --c-9a9ba1:#9a9ba1; --c-a6a7ab:#a6a7ab; --c-a8c7fa:#a8c7fa; --c-a9aab0:#a9aab0; --c-b0b1b7:#b0b1b7; --c-b9babd:#b9babd; --c-b9bac0:#b9bac0; --c-bcbdc2:#bcbdc2; --c-c0c1c8:#c0c1c8; --c-c3c5c9:#c3c5c9; --c-c58af9:#c58af9; --c-c5c6ce:#c5c6ce; --c-c8cad4:#c8cad4; --c-dcdde3:#dcdde3; --c-e6e7ed:#e6e7ed; --c-eaebf0:#eaebf0; --c-f1e4e6:#f1e4e6; }
-  @media (prefers-color-scheme:light) { :root { --ink:#1c1c1e;
-    --c-0000fe:#007aff; --c-161719:#ebecef; --c-1a1a1c:#f7f7f9; --c-203ca0:#d3e3fd; --c-212025:#ffffff; --c-232429:#ffffff; --c-2b2c31:#f0f0f2; --c-343436:#d3d5db; --c-3a3a3c:#ffffff; --c-44454b:#d4d5d8; --c-48474c:#dcdce0; --c-4c4c4f:#b4b5ba; --c-4d4f54:#dadce0; --c-4d5057:#eff1f5; --c-525358:#dadce0; --c-555b75:#c2cbe0; --c-717173:#ffffff; --c-727679:#dadce0; --c-77787e:#a9aaad; --c-8f9498:#70757a; --c-99c3ff:#1a0dab; --c-9a9ba1:#5e6063; --c-a6a7ab:#474747; --c-a8c7fa:#0b57d0; --c-a9aab0:#5e6063; --c-b0b1b7:#7a7b7e; --c-b9babd:#5f6368; --c-b9bac0:#4d5156; --c-bcbdc2:#5f6368; --c-c0c1c8:#474747; --c-c3c5c9:#1f1f1f; --c-c58af9:#681da8; --c-c5c6ce:#5f6368; --c-c8cad4:#5f6368; --c-dcdde3:#1f1f1f; --c-e6e7ed:#1f1f1f; --c-eaebf0:#1f1f1f; --c-f1e4e6:#ffffff; } }
+  :root.light { color-scheme:light; --ink:#1c1c1e;
+    --c-0000fe:#007aff; --c-161719:#ebecef; --c-1a1a1c:#f7f7f9; --c-203ca0:#d3e3fd; --c-212025:#ffffff; --c-232429:#ffffff; --c-2b2c31:#f0f0f2; --c-343436:#d3d5db; --c-3a3a3c:#ffffff; --c-44454b:#d4d5d8; --c-48474c:#dcdce0; --c-4c4c4f:#b4b5ba; --c-4d4f54:#dadce0; --c-4d5057:#eff1f5; --c-525358:#dadce0; --c-555b75:#c2cbe0; --c-717173:#ffffff; --c-727679:#dadce0; --c-77787e:#a9aaad; --c-8f9498:#70757a; --c-99c3ff:#1a0dab; --c-9a9ba1:#5e6063; --c-a6a7ab:#474747; --c-a8c7fa:#0b57d0; --c-a9aab0:#5e6063; --c-b0b1b7:#7a7b7e; --c-b9babd:#5f6368; --c-b9bac0:#4d5156; --c-bcbdc2:#5f6368; --c-c0c1c8:#474747; --c-c3c5c9:#1f1f1f; --c-c58af9:#681da8; --c-c5c6ce:#5f6368; --c-c8cad4:#5f6368; --c-dcdde3:#1f1f1f; --c-e6e7ed:#1f1f1f; --c-eaebf0:#1f1f1f; --c-f1e4e6:#ffffff; }
   * { box-sizing:border-box; margin:0; }
   html, body { height:100%; overflow:hidden; overscroll-behavior:none; background:var(--c-232429); }
   body { color:var(--c-e6e7ed); font-family:"Google Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%; }
@@ -105,9 +105,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
 
   /* Light mode glass, and a soft shade so the iPhone's white clock can be read on a white page */
   .clock { display:none; position:absolute; inset:0 0 auto; height:env(safe-area-inset-top); z-index:6; pointer-events:none; background:linear-gradient(rgba(60,64,72,.62), rgba(60,64,72,.5) 70%, rgba(60,64,72,0)); }
-  @media (prefers-color-scheme:light) {
-    .clock { display:block; }
-  }
+  .light .clock { display:block; }
   .light .glass { background:linear-gradient(165deg, rgba(255,255,255,.75), rgba(255,255,255,.35) 45%, rgba(255,255,255,.55)), rgba(240,242,247,.35);
       box-shadow:inset 0 1px .5px #fff, inset 0 -1px .5px rgba(255,255,255,.8), inset 0 0 0 .5px rgba(0,0,0,.09), 0 4px 18px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.08); }
   /* StatsCross opens in here, under the glass bar. */
@@ -472,11 +470,21 @@ function showPage(results) {
 }
 $('openAgain').onclick = () => openTyping(lastSearch);
 /* StatsCross result: show the live site inside the app; the back arrow returns to the results */
-/* The clock area: white while StatsCross is open, otherwise the phone's light or dark color */
-const themeMetas = [...document.querySelectorAll('meta[name="theme-color"]')].map(m => [m, m.content]);
+/* The clock area: white while StatsCross is open, otherwise the page's light or dark color */
+const themeMetas = document.querySelectorAll('meta[name="theme-color"]');
+function paintTop() {
+  const root = document.documentElement.classList;
+  for (const m of themeMetas) m.content = root.contains('site-open') || root.contains('light') ? '#ffffff' : '#232429';
+}
+/* App Clips can answer a white page by reporting light mode, so light or dark is held while StatsCross is open
+   and for a moment after it closes, until the report goes back to the phone's own setting */
+let holdColors = false, holdTimer;
 function whiteTop(on) {
   document.documentElement.classList.toggle('site-open', on);
-  for (const [m, color] of themeMetas) m.content = on ? '#ffffff' : color;
+  paintTop();
+  clearTimeout(holdTimer);
+  holdColors = true;
+  if (!on) holdTimer = setTimeout(() => { holdColors = false; followPhone(); }, 1500);
 }
 /* How tall to make the site: it ends just above the bar, less a few pixels. The site fits its 12-row lists to this
    height and leaves a small remainder under them; keeping that near 9px holds "Scroll to find yours" clear of the
@@ -615,9 +623,11 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeTyping(); });
 
 /* Follow the phone's light or dark setting, and redraw the glass so no old colors stick */
 function followPhone() {
+  if (holdColors) return;
   const light = lightMode.matches, root = document.documentElement;
   if (root.classList.contains('light') === light) return;
   root.classList.toggle('light', light);
+  paintTop();
   const bar = document.querySelector('.bar');
   bar.style.display = 'none';
   void bar.offsetHeight;
