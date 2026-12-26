@@ -37,21 +37,19 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   /* Bottom bar: glass buttons floating over the page (sizes measured from the mockup) */
   .page { padding-bottom:calc(185 / 924 * 100cqw); }
   .bar { position:absolute; left:0; right:0; bottom:0; z-index:2; height:calc(195 / 924 * 100cqw); pointer-events:none; }
-  .bar::before { content:""; position:absolute; inset:calc(-40 / 924 * 100cqw) 0 0; background:linear-gradient(rgba(35,36,41,0), rgba(35,36,41,.55) 55%, rgba(35,36,41,.9)); }
   .bar svg { position:absolute; inset:0; }
   .bar .l { stroke:#fff; } .bar text { fill:#fff; }
   :is(.light, .onsite) .bar .l { stroke:#1c1c1e; } :is(.light, .onsite) .bar text { fill:#1c1c1e; }
-  :is(.light, .onsite) .bar::before { background:linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.55) 55%, rgba(255,255,255,.9)); }
   .bar #barBack { pointer-events:auto; cursor:pointer; }
   .glass { position:absolute; top:calc(1 / 924 * 100cqw); height:calc(114 / 924 * 100cqw); border-radius:999px;
     background:linear-gradient(165deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)), rgba(30,31,36,.28);
     -webkit-backdrop-filter:blur(7px) saturate(190%) brightness(1.12); backdrop-filter:blur(7px) saturate(190%) brightness(1.12);
-    box-shadow:inset 0 1px .5px rgba(255,255,255,.42), inset 0 -1px .5px rgba(255,255,255,.20), inset 0 0 0 .5px rgba(255,255,255,.16), inset 0 0 12px rgba(255,255,255,.07), 0 6px 18px rgba(0,0,0,.32); }
+    box-shadow:inset 0 1px .5px rgba(255,255,255,.42), inset 0 -1px .5px rgba(255,255,255,.20), inset 0 0 0 .5px rgba(255,255,255,.16), inset 0 0 12px rgba(255,255,255,.07); }
   .g1 { left:calc(79.5 / 924 * 100cqw); width:calc(116 / 924 * 100cqw); }
   .g2 { left:calc(212 / 924 * 100cqw); width:calc(500 / 924 * 100cqw); }
   .g3 { left:calc(728.5 / 924 * 100cqw); width:calc(116 / 924 * 100cqw); }
   /* Scrolling down shrinks the bar to a small pill, like Safari's; scrolling up or tapping it brings it back */
-  .bar .glass, .bar svg, .bar::before { transition:all .34s cubic-bezier(.3,.75,.25,1); }
+  .bar .glass, .bar svg { transition:all .34s cubic-bezier(.3,.75,.25,1); }
   .bar svg { transform-origin:50.32% 29.74%; }
   .bar .side { transition:opacity .16s; }
   .bar.small svg { transform:translate(calc(-1.5 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.8); }
@@ -61,7 +59,6 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .mini, .bar.small #barIcon, .bar.small #barText { opacity:0; }
   .bar.small .mini { opacity:1; }
   .bar.small #barBack { pointer-events:none; }
-  .bar.small::before { opacity:.6; }
   .bar.small .g1 { opacity:0; transform:translate(calc(190 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.5); }
   .bar.small .g3 { opacity:0; transform:translate(calc(-190 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.5); }
   .bar.small .g2 { top:calc(86 / 924 * 100cqw); height:calc(76 / 924 * 100cqw); width:calc(var(--pill, 200) / 924 * 100cqw); left:calc((462.5 - var(--pill, 200) / 2) / 924 * 100cqw); pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent; }
@@ -104,7 +101,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
     body { display:grid; place-items:center; background:#000; }
     .app { width:402px; height:min(870px, calc(100dvh - 32px)); border-radius:44px; box-shadow:0 0 0 1px #48484a; }
   }
-  @media (prefers-reduced-motion:reduce) { .popup, .typing, .typing.on, .site, .onsite .site, .bar .glass, .bar svg, .bar .side, .bar::before, .g2::after, #barIcon, #barText, .mini { transition:none !important; } }
+  @media (prefers-reduced-motion:reduce) { .popup, .typing, .typing.on, .site, .onsite .site, .bar .glass, .bar svg, .bar .side, .g2::after, #barIcon, #barText, .mini { transition:none !important; } }
 
   /* Light mode glass, and a soft shade so the iPhone's white clock can be read on a white page */
   .clock { display:none; position:absolute; inset:0 0 auto; height:env(safe-area-inset-top); z-index:6; pointer-events:none; background:linear-gradient(rgba(60,64,72,.62), rgba(60,64,72,.5) 70%, rgba(60,64,72,0)); }
