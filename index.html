@@ -670,9 +670,19 @@ q.addEventListener('blur', () => setTimeout(() => { if (!askingMotion && documen
 addEventListener('keydown', e => { if (e.key === 'Escape') closeTyping(); });
 
 /* Follow the phone's light or dark setting, and redraw the glass so no old colors stick */
+/* The App Clip can report light or dark from the page's own background, which gets it stuck. Where Aura can tell us
+   the phone's real setting, that wins; it sends no signal when the setting changes, so it is asked every 2 seconds. */
+let phoneColors = null;
+async function askPhone() {
+  if (document.hidden || !window.Aura || !Aura.deviceInfo) return;
+  try {
+    const scheme = (await Aura.deviceInfo()).appearance?.colorScheme;
+    if (scheme === 'light' || scheme === 'dark') { phoneColors = scheme; followPhone(); }
+  } catch {}
+}
 function followPhone() {
   if (holdColors) return;
-  const light = lightMode.matches, root = document.documentElement;
+  const light = phoneColors ? phoneColors === 'light' : lightMode.matches, root = document.documentElement;
   if (root.classList.contains('light') === light) return;
   root.classList.toggle('light', light);
   paintTop();
@@ -682,7 +692,9 @@ function followPhone() {
   bar.style.display = '';
 }
 lightMode.addEventListener('change', followPhone);
-for (const ev of ['visibilitychange', 'pageshow', 'focus']) (ev === 'visibilitychange' ? document : window).addEventListener(ev, followPhone);
+for (const ev of ['visibilitychange', 'pageshow', 'focus']) (ev === 'visibilitychange' ? document : window).addEventListener(ev, () => { followPhone(); askPhone(); });
+askPhone();
+setInterval(askPhone, 2000);
 
 /* ---- The bottom bar shrinks on the way down and grows back on the way up ---- */
 let lastTop = 0, moved = 0;
