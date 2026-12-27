@@ -892,8 +892,8 @@ let glassReady = false, glassTurn = 0, glassTimer, glassDone = 0, canRide = true
 const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
 const rising = () => ['waiting', 'arriving'].some(c => theBar.classList.contains(c));
-const faint = () => roundShow < 1 || shrunk > .06;
-const glassWanted = () => !popupUp() && !theBar.classList.contains('small') && (canRide || !rising()) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+const faint = () => theBar.classList.contains('small') || roundShow < .65;
+const glassWanted = () => !popupUp() && (canRide || !(rising() || theBar.classList.contains('small'))) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
 function glassParts() {
   const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
   return [{ id:'back', symbol:'chevron.left', ...box('.g1') }, { id:'tabs', symbol:'square.on.square', ...box('.g3') }];
@@ -906,18 +906,17 @@ function clearGlass() {
 async function drawGlass(turn) {
   const color = document.documentElement.classList.contains('light') ? '#000000' : '#ffffff';
   try {
-    for (const part of glassParts()) {
-      if (turn !== glassTurn) return;
+    await Promise.all(glassParts().map(part => {
       drawn.add(part.id);
-      await Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:theBar.classList.contains('waiting') || (canRide && faint()), ...part });
-    }
+      return Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:theBar.classList.contains('waiting') || (canRide && faint()), ...part });
+    }));
     if (turn !== glassTurn) return;
     glassDone = turn;
     if (canRide) moveGlass(); else theBar.classList.add('n-round');
   } catch { if (turn === glassTurn) clearGlass(); }
 }
 /* Keeps the real glass on the bar whenever the bar moves. Real glass can't fade, so when the pill grows back our own buttons
-   fade in and the real ones take over just before the bar comes to rest */
+   fade in and the real ones take over while they are still moving. Behind the pill the real ones stay ready, but hidden */
 let glassBusy = false, glassAgain = false;
 async function moveGlass() {
   if (!glassReady || !canRide) return;
@@ -929,21 +928,21 @@ async function moveGlass() {
       glassAgain = false;
       const turn = glassTurn;
       if (glassDone !== turn || theBar.classList.contains('waiting')) break;
-      const hidden = !theBar.classList.contains('n-round') && faint();
+      const hidden = theBar.classList.contains('small') || (!theBar.classList.contains('n-round') && faint());
       try { await Aura.glass.frames(glassParts().map(({ id, x, y, width, height }) => ({ id, x, y, width, height, fixed:true, hidden }))); }
       catch { if (turn === glassTurn) { canRide = false; updateGlass(); } break; }   /* can't be moved: wait for the bar to rest instead */
       if (turn !== glassTurn) continue;
-      if (!hidden) theBar.classList.add('n-round');
+      if (!hidden && !theBar.classList.contains('small')) theBar.classList.add('n-round');
       if (rising()) { await new Promise(requestAnimationFrame); glassAgain = true; }
     }
   } finally { glassBusy = false; }
 }
-function updateGlass(grew) {
+function updateGlass() {
   if (!glassReady) return;
   const turn = ++glassTurn;
   clearTimeout(glassTimer);
   clearGlass();
-  if (glassWanted()) glassTimer = setTimeout(() => drawGlass(turn), rising() || (canRide && grew === true) ? 0 : 380);   /* otherwise wait for the bar to finish moving */
+  if (glassWanted()) glassTimer = setTimeout(() => drawGlass(turn), rising() ? 0 : 380);   /* otherwise wait for the bar to finish moving */
 }
 async function startGlass() {
   if (!window.Aura || !Aura.glass) return;
@@ -958,8 +957,9 @@ async function startGlass() {
     const wasHid = hid, wasSmall = small;
     hid = theBar.classList.contains('waiting');
     small = theBar.classList.contains('small');
-    const now = [glassWanted(), document.documentElement.classList.contains('light')].join();
-    if (now !== last) { last = now; updateGlass(wasSmall && !small); }
+    const now = [glassWanted(), document.documentElement.classList.contains('light'), canRide].join();
+    if (now !== last) { last = now; updateGlass(); }
+    else if (small && !wasSmall) { theBar.classList.remove('n-round'); moveGlass(); }   /* ours fade out while the real ones hide */
     else if (wasHid && !hid) moveGlass();
   });
   for (const el of [theBar, app, typing, $('popup'), document.documentElement].filter(Boolean)) watch.observe(el, { attributes:true, attributeFilter:['class'] });
