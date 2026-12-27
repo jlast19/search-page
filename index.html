@@ -54,6 +54,9 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .bar .side { transition:opacity .16s; }
   .bar.small svg { transform:translate(calc(-1.5 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.8); }
   .bar.small .side { opacity:0; }
+  /* The round buttons are real Apple glass drawn by the App Clip (see "Real glass" in the script), so ours step aside */
+  .bar.n-round .g1, .bar.n-round .g3, .bar.n-round .round { visibility:hidden; transition:none; }
+
   /* The small pill has its own words and magnifier, measured from Safari's */
   #barIcon, #barText, .mini { transition:opacity .2s; }
   .mini, .bar.small #barIcon, .bar.small #barText { opacity:0; }
@@ -106,11 +109,28 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   /* Light mode glass, and a soft shade so the iPhone's white clock can be read on a white page */
   .clock { display:none; position:absolute; inset:0 0 auto; height:env(safe-area-inset-top); z-index:6; pointer-events:none; background:linear-gradient(rgba(60,64,72,.62), rgba(60,64,72,.5) 70%, rgba(60,64,72,0)); }
   .light .clock { display:block; }
+  /* Dark glass, measured from Apple's real glass on the iPhone: neutral gray, the page barely shows through, light fades in from the
+     top edge, and a thin line runs along the top and bottom and turns dark at the round ends */
+  html:not(.light) .glass { background:linear-gradient(rgba(56,55,60,.8), rgba(54,53,58,.8)); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+  @media not all and (prefers-contrast:more) {
+    html:not(.light) .bar .glass { box-shadow:inset 0 4px 5px rgba(255,255,255,.07), inset 0 -2px 3px rgba(255,255,255,.09); }
+    html:not(.light) .bar .glass::after { opacity:1; background:linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,.35) 4%, rgba(255,255,255,.08) 9%, rgba(255,255,255,.19) 22% 78%, rgba(255,255,255,.08) 91%, rgba(0,0,0,.35) 96%, rgba(0,0,0,.5)); }
+    html:not(.light) .bar:not(.small) .g2::after { background:linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,.35) 2%, rgba(255,255,255,.12) 5%, rgba(255,255,255,.3) 12% 88%, rgba(255,255,255,.12) 95%, rgba(0,0,0,.35) 98%, rgba(0,0,0,.5)); }
+  }
   /* Light glass, measured from Safari in light mode: white light along the inside of the top and bottom edges, a soft shade that
      curves around the inside of the top and sides, and a faint shadow underneath only */
   .light .glass { background:rgba(255,255,255,.84); -webkit-backdrop-filter:blur(5px) saturate(160%); backdrop-filter:blur(5px) saturate(160%);
       box-shadow:inset 0 6px 4px -.5px #fff, inset 0 -5.5px 4px -.5px #fff, inset 0 12px 12px 7px rgba(0,0,0,.027), 0 6px 7px -2px rgba(0,0,0,.032); }
   .light .bar.small .g2 { box-shadow:inset 0 5.5px 4px -.5px #fff, inset 0 -5px 4px -.5px #fff, inset 0 8px 10px 5.5px rgba(0,0,0,.027), 0 6px 7px -2px rgba(0,0,0,.032); }
+  /* Light glass glows brighter than white (see "Glow" in the script) */
+  .glow, .rim { display:none; position:absolute; inset:0; border-radius:inherit; overflow:hidden; pointer-events:none; }
+  .glow > *, .rim > * { display:block; width:100%; height:100%; }
+  .glow > [hidden], .rim > [hidden] { display:none; }
+  .light .glow { display:block; opacity:.088; }
+  .light .rim { display:block; inset:.5px; padding:1.1px; opacity:.305;
+    mask:linear-gradient(#000 4%, rgba(0,0,0,.7) 9%, rgba(0,0,0,.38) 18%, rgba(0,0,0,.2) 24%, transparent 36% 64%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.38) 82%, rgba(0,0,0,.7) 91%, #000 96%) border-box intersect, linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0) border-box; }
+  .rim > * { position:absolute; inset:0; }
+  @media (prefers-contrast:more) { .light .glow, .light .rim { display:none; } }
   /* Its thin gray edge: faint along the top and bottom, darker at the round ends */
   @media not all and (prefers-contrast:more) {
     .light .glass::after { inset:-.667px; padding:0; border:.667px solid transparent; opacity:1;   /* two of the iPhone's own pixels */
@@ -138,7 +158,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .onsite .reload { display:inline; }
   .onsite #barReload { display:inline; pointer-events:auto; cursor:pointer; }
   /* The bar keeps the phone's color over the white site, like Safari's. The dark glass is solid there, in the exact shade it has over the dark pages. */
-  html:not(.light) .onsite .bar .glass { background:linear-gradient(165deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)), rgb(36,38,47); }
+  html:not(.light) .onsite .bar .glass { background:linear-gradient(rgb(56,55,60), rgb(53,52,57)); }
 
   /* Phones set to Reduce Transparency or Increase Contrast get solid buttons */
   @media (prefers-reduced-transparency:reduce) { .glass, .light .glass, html:not(.light) .onsite .bar .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; } }
@@ -298,12 +318,12 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   <div class="glass g1"></div><div class="glass g2"></div><div class="glass g3"></div>
   <svg viewBox="0 1805 924 195">
     <g class="l">
-      <path class="side" stroke-width="7.500" d="M144 1840 121.500 1862 144 1884"/>
+      <path class="side round" stroke-width="7.500" d="M144 1840 121.500 1862 144 1884"/>
       <path class="side" stroke-width="6" d="M252 1848.500H293M252 1863H293M252 1877H279"/>
-      <g id="barIcon" stroke-width="5.500"><circle cx="432" cy="1861" r="12.500"/><path d="M441.500 1870.500 450 1879"/></g>
+      <g id="barIcon" stroke-width="5.050"><circle cx="431.800" cy="1860.800" r="12.150"/><path stroke-width="7.300" d="M441.500 1870.700 448.300 1877.600"/></g>
       <g class="side mic" stroke-width="5.550"><rect x="648.600" y="1840.650" width="12.650" height="27.350" rx="6.325"/><path d="M639.300 1858.400V1861.500a15.600 15.600 0 0 0 31.200 0V1858.400M654.900 1877.100V1885.900M644.400 1885.900H665.200"/></g>
       <g class="side reload" stroke-width="5.800"><path d="M672.900 1865.800A16.900 16.900 0 1 1 656 1848.900H663"/><path d="M655.900 1840.400 664.700 1849.400 655.700 1858.500"/></g>
-      <g class="side" stroke-width="6.500"><path d="M768 1876h-3a8 8 0 0 1-8-8V1843a8 8 0 0 1 8-8H790a8 8 0 0 1 8 8v3"/><rect x="772" y="1849" width="42" height="42" rx="8"/></g>
+      <g class="side round" stroke-width="6.500"><path d="M768 1876h-3a8 8 0 0 1-8-8V1843a8 8 0 0 1 8-8H790a8 8 0 0 1 8 8v3"/><rect x="772" y="1849" width="42" height="42" rx="8"/></g>
     </g>
     <text id="barText" class="sys" x="461" y="1878.500" font-size="46" font-weight="500">no</text>
     <g class="l mini" id="miniIcon" stroke-width="4.9"><circle r="10.55"/><path stroke-width="6.7" d="M8.500 8.500 15 15"/></g>
@@ -705,6 +725,100 @@ if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requ
     }, 100));
   }, true);
 }
+
+/* ---- Real glass: in the App Clip or Aura Browser on iOS 26+, the app draws the two round buttons in Apple's own glass ----
+   It always sits on top of the page, so it is only there while the full bar is at rest on the search pages.
+   The middle bar, the small pill and StatsCross keep the page's own glass, because the app can't put our icons on real glass. */
+let glassReady = false, glassTurn = 0, glassTimer;
+const theBar = document.querySelector('.bar'), drawn = new Set();
+const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
+const glassWanted = () => !popupUp() && !theBar.classList.contains('small') && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+function glassParts() {
+  const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
+  return [{ id:'back', symbol:'chevron.left', ...box('.g1') }, { id:'tabs', symbol:'square.on.square', ...box('.g3') }];
+}
+function clearGlass() {
+  theBar.classList.remove('n-round');
+  for (const id of drawn) Aura.glass.remove(id).catch(() => {});
+  drawn.clear();
+}
+async function drawGlass(turn) {
+  const color = document.documentElement.classList.contains('light') ? '#000000' : '#ffffff';
+  try {
+    for (const part of glassParts()) {
+      if (turn !== glassTurn) return;
+      drawn.add(part.id);
+      await Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:false, ...part });
+    }
+    if (turn === glassTurn) theBar.classList.add('n-round');
+  } catch { if (turn === glassTurn) clearGlass(); }
+}
+function updateGlass() {
+  if (!glassReady) return;
+  const turn = ++glassTurn;
+  clearTimeout(glassTimer);
+  clearGlass();
+  if (glassWanted()) glassTimer = setTimeout(() => drawGlass(turn), 380);   /* wait for the bar to finish moving */
+}
+async function startGlass() {
+  if (!window.Aura || !Aura.glass) return;
+  try {
+    const caps = await Aura.capabilities();
+    if (!caps.glass || !caps.liquidGlass) return;
+  } catch { return; }
+  glassReady = true;
+  Aura.on('glass.tap', e => { if (e && e.id === 'back' && onResults && glassWanted()) showPage(false); });
+  let last = '';
+  const watch = new MutationObserver(() => {
+    const now = [glassWanted(), document.documentElement.classList.contains('light')].join();
+    if (now !== last) { last = now; updateGlass(); }
+  });
+  for (const el of [theBar, app, typing, $('popup'), document.documentElement].filter(Boolean)) watch.observe(el, { attributes:true, attributeFilter:['class'] });
+  addEventListener('resize', updateGlass);
+  document.addEventListener('visibilitychange', updateGlass);
+  updateGlass();
+}
+startGlass();
+
+/* ---- Glow: in light mode Apple's glass is brighter than white. Measured from HDR screenshots: 1.05 times white all over, 1.2 times
+   along the top and bottom. Page colors stop at white, so the graphics chip draws a picture 1.6 times as bright as white, laid over
+   the glass very faintly. Without WebGPU (iOS 26+) the glass simply doesn't glow. */
+const glowing = [];
+let glowChip = null, glowTries = 0;
+async function startGlow() {
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) throw new Error('no graphics chip');
+  const chip = await adapter.requestDevice();
+  for (const c of glowing) c.getContext('webgpu').configure({ device:chip, format:'rgba16float', colorSpace:'srgb', toneMapping:{ mode:'extended' }, alphaMode:'opaque' });
+  chip.lost.then(() => {   /* phones can take the chip back, mostly in the background: start again */
+    glowChip = null;
+    for (const c of glowing) c.hidden = true;
+    if (++glowTries < 5) setTimeout(paintGlow, 1000);
+  });
+  return chip;
+}
+async function paintGlow() {
+  if (document.hidden || !navigator.gpu) return;
+  try {
+    const chip = await (glowChip ||= startGlow()), work = chip.createCommandEncoder();
+    for (const c of glowing) work.beginRenderPass({ colorAttachments:[{ view:c.getContext('webgpu').getCurrentTexture().createView(), clearValue:{ r:1.228, g:1.228, b:1.228, a:1 }, loadOp:'clear', storeOp:'store' }] }).end();
+    chip.queue.submit([work.finish()]);
+    for (const c of glowing) c.hidden = false;
+  } catch { glowChip = null; }
+}
+for (const glass of document.querySelectorAll('.bar .glass')) {
+  for (const name of ['glow', 'rim']) {
+    const holder = document.createElement('i'), light = document.createElement('canvas');
+    holder.className = name;
+    light.width = light.height = 16;
+    light.hidden = true;
+    glowing.push(light);
+    holder.append(light);
+    glass.append(holder);
+  }
+}
+document.addEventListener('visibilitychange', paintGlow);
+paintGlow();
 
 /* Pop-up: stays until it is tapped */
 $("popup").addEventListener("click", () => {
