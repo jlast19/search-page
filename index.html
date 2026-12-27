@@ -18,7 +18,11 @@
 <script>
 /* Marks the page as light or dark, following the phone */
 const lightMode = matchMedia('(prefers-color-scheme: light)');
-document.documentElement.classList.toggle('light', lightMode.matches);
+/* An App Clip opens with its own dark theme, whatever the phone says, so there the page starts in the colors it had last time */
+let lastColors = null;
+try { if (window.Aura) lastColors = localStorage.getItem('phoneColors'); } catch {}
+document.documentElement.classList.toggle('light', lastColors ? lastColors === 'light' : lightMode.matches);
+if (lastColors) for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = lastColors === 'light' ? '#ffffff' : '#232429';
 </script>
 <style>
   /* Colors: dark matches the mockups; the light set is used when the phone is in light mode */
@@ -159,13 +163,6 @@ document.documentElement.classList.toggle('light', lightMode.matches);
     mask:linear-gradient(#000 4%, rgba(0,0,0,.7) 9%, rgba(0,0,0,.38) 18%, rgba(0,0,0,.2) 24%, transparent 36% 64%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.38) 82%, rgba(0,0,0,.7) 91%, #000 96%) border-box intersect, linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0) border-box; }
   .rim > * { position:absolute; inset:0; }
   @media (prefers-contrast:more) { .light .glow, .light .rim { display:none; } }
-  /* The glow is a lot to redraw at every size, so it rests while the bar moves and fades back in after */
-  .light .glow { transition:opacity .25s; }
-  .light .rim { animation:rimIn .25s; }
-  .light .bar.moving .rim { visibility:hidden; inset:auto; width:3px; height:3px; animation:none; }
-  .light .bar.springing .glow { opacity:0; transition:opacity .06s; }
-  .light .bar.moving .glass { transition:none; }
-  @keyframes rimIn { from { opacity:0; } }
   /* Its thin gray edge: faint along the top and bottom, darker at the round ends */
   @media not all and (prefers-contrast:more) {
     .light .glass::after { inset:-.667px; padding:0; border:.667px solid transparent; opacity:1;   /* two of the iPhone's own pixels */
@@ -592,10 +589,18 @@ function showPage(results) {
 $('openAgain').onclick = () => openTyping(lastSearch);
 /* StatsCross result: show the live site inside the app; the back arrow returns to the results */
 /* The clock area: white while StatsCross is open, otherwise the page's light or dark color */
-const themeMetas = document.querySelectorAll('meta[name="theme-color"]');
 function paintTop() {
   const root = document.documentElement.classList;
-  for (const m of themeMetas) m.content = root.contains('site-open') || root.contains('light') ? '#ffffff' : '#232429';
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = root.contains('site-open') || root.contains('light') ? '#ffffff' : '#232429';
+}
+/* The App Clip picks its own theme, which its real glass follows, from this color. If it is stuck on the other theme, tell it again */
+function nudgeTheme() {
+  if (holdColors || lightMode.matches === document.documentElement.classList.contains('light')) return;
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.remove();
+  const m = document.createElement('meta');
+  m.name = 'theme-color';
+  document.head.append(m);
+  paintTop();
 }
 /* App Clips can answer a white page by reporting light mode, so light or dark is held while StatsCross is open
    and for a moment after it closes, until the report goes back to the phone's own setting */
@@ -746,12 +751,17 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeTyping(); });
 /* Follow the phone's light or dark setting, and redraw the glass so no old colors stick */
 /* The App Clip can report light or dark from the page's own background, which gets it stuck. Where Aura can tell us
    the phone's real setting, that wins; it sends no signal when the setting changes, so it is asked every 2 seconds. */
-let phoneColors = null;
+let phoneColors = lastColors;
 async function askPhone() {
   if (document.hidden || !window.Aura || !Aura.deviceInfo) return;
   try {
     const scheme = (await Aura.deviceInfo()).appearance?.colorScheme;
-    if (scheme === 'light' || scheme === 'dark') { phoneColors = scheme; followPhone(); }
+    if (scheme === 'light' || scheme === 'dark') {
+      phoneColors = scheme;
+      try { localStorage.setItem('phoneColors', scheme); } catch {}
+      followPhone();
+      nudgeTheme();
+    }
   } catch {}
 }
 function followPhone() {
@@ -801,8 +811,6 @@ function placeBar() {
   words2(p.big, size, 0); words2(p.mini, .8 * size / .765, 1.5);
   p.big.style.opacity = words < .5 ? 1 : 0;
   p.mini.style.opacity = words < .5 ? 0 : 1;
-  p.bar.classList.toggle('moving', springing || (shrunk > 0 && shrunk < 1));
-  p.bar.classList.toggle('springing', springing);
   if (p.bar.classList.contains('n-round') || !toPill) moveGlass();
 }
 function stepBar(now) {
@@ -902,7 +910,9 @@ const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
 const rising = () => ['waiting', 'arriving'].some(c => theBar.classList.contains(c));
 const faint = () => theBar.classList.contains('small') || roundShow < .65;
-const glassWanted = () => !popupUp() && (canRide || !(rising() || theBar.classList.contains('small'))) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+/* the App Clip's glass comes in the App Clip's own theme: until that matches the page, ours is used */
+const sameTheme = () => lightMode.matches === document.documentElement.classList.contains('light');
+const glassWanted = () => sameTheme() && !popupUp() && (canRide || !(rising() || theBar.classList.contains('small'))) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
 function glassParts() {
   const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
   return [{ id:'back', symbol:'chevron.left', ...box('.g1') }, { id:'tabs', symbol:'square.on.square', ...box('.g3') }];
@@ -962,7 +972,7 @@ async function startGlass() {
   glassReady = true;
   Aura.on('glass.tap', e => { if (e && e.id === 'back' && onResults && glassWanted()) showPage(false); });
   let last = '', hid = false, small = false;
-  const watch = new MutationObserver(() => {
+  const check = () => {
     const wasHid = hid, wasSmall = small;
     hid = theBar.classList.contains('waiting');
     small = theBar.classList.contains('small');
@@ -970,7 +980,9 @@ async function startGlass() {
     if (now !== last) { last = now; updateGlass(); }
     else if (small && !wasSmall) { theBar.classList.remove('n-round'); moveGlass(); }   /* ours fade out while the real ones hide */
     else if (wasHid && !hid) moveGlass();
-  });
+  };
+  const watch = new MutationObserver(check);
+  lightMode.addEventListener('change', check);
   for (const el of [theBar, app, typing, $('popup'), document.documentElement].filter(Boolean)) watch.observe(el, { attributes:true, attributeFilter:['class'] });
   addEventListener('resize', () => { if (glassDone !== glassTurn || !(rising() || springing)) updateGlass(); });   /* the closing keyboard must not restart it */
   document.addEventListener('visibilitychange', updateGlass);
