@@ -819,10 +819,15 @@ function stepBar(now) {
   const dt = Math.min(Math.max((now - barTime) / 1000, .004), .034), near = (v, to, secs) => v < to ? Math.min(to, v + dt / secs) : Math.max(to, v - dt / secs);
   barTime = now;
   const goal = barGoal();
-  if (springing) {
-    const f = toPill ? 26 : 20, d = shrunk - goal, c = speed + f * d, e = Math.exp(-f * dt);   /* a spring without a bounce */
+  {   /* a spring without a bounce. Following the finger is a tighter one, and its speed carries over when the bar lets go, so there is no hitch */
+    const f = !springing ? 60 : toPill ? 26 : 20, d = shrunk - goal;
+    if (speed * d < 0) speed = Math.sign(speed) * Math.min(Math.abs(speed), f * Math.abs(d));   /* never fast enough to overshoot */
+    const c = speed + f * d, e = Math.exp(-f * dt);
     shrunk = goal + (d + c * dt) * e;
     speed = (speed - f * c * dt) * e;
+  }
+  let moving = springing;
+  if (springing) {
     words = near(words, +toPill, .09);
     if (!(toPill && leaving)) roundShow = near(roundShow, +!toPill, toPill ? .17 : .12);   /* full strength before the real glass takes over */
     dim = near(dim, toPill ? .25 * Math.min(1, shrunk * 3) : 0, .4);
@@ -830,12 +835,13 @@ function stepBar(now) {
     if (Math.abs(shrunk - goal) < .002 && Math.abs(speed) < .05 && words === +toPill && roundShow === +!toPill && sideShow === +!toPill) { springing = false; speed = 0; }
   }
   if (!springing) {
-    shrunk = goal;
+    moving = Math.abs(shrunk - goal) > .002 || Math.abs(speed) > .05;
+    if (!moving) { shrunk = goal; speed = 0; }
     if (!toPill) sideShow = Math.max(0, 1 - shrunk / .31);
     dim = barParts.bar.classList.contains('n-round') ? 0 : .25 * Math.min(1, shrunk * 3);
   }
   placeBar();
-  if (springing) wakeBar();
+  if (moving) wakeBar();
 }
 function wakeBar() { if (!barFrame) barFrame = requestAnimationFrame(stepBar); }
 function springBar() { if (!springing) { springing = true; barTime = performance.now() - 8; } wakeBar(); }
@@ -863,7 +869,10 @@ let lastTop = 0;
     if (!step) return;
     pull = Math.max(0, pull + (toPill ? -step : step));
     if (pull >= barReach()) shrinkBar(!toPill);
-    else if (!calmMotion.matches) wakeBar();
+    else if (!calmMotion.matches) {
+      if (!toPill && pull > 2) partGlass();
+      wakeBar();
+    }
     barLetGo();
   }, { passive:true });
   page.addEventListener('touchstart', () => { touching = true; }, { passive:true });
@@ -912,7 +921,15 @@ let glassReady = false, glassTurn = 0, glassTimer, glassDone = 0, canRide = true
 const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
 const rising = () => ['waiting', 'arriving'].some(c => theBar.classList.contains(c));
-const faint = () => theBar.classList.contains('small') || roundShow < 1;
+/* the real icons can't be resized while moving, so they only stand in while the bar is (nearly) full size */
+const faint = () => theBar.classList.contains('small') || roundShow < 1 || pull > 0 || shrunk > .1;
+/* Ours come back under the real ones, which leave two frames later, so there is never a gap */
+function partGlass() {
+  if (!theBar.classList.contains('n-round')) return;
+  if (canRide) leaving = 2;
+  theBar.classList.remove('n-round');
+  moveGlass();
+}
 /* the App Clip's glass comes in the App Clip's own theme: until that matches the page, ours is used */
 const sameTheme = () => lightMode.matches === document.documentElement.classList.contains('light');
 const glassWanted = () => sameTheme() && !popupUp() && (canRide || !(rising() || theBar.classList.contains('small'))) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
@@ -953,7 +970,7 @@ async function moveGlass() {
       glassAgain = false;
       const turn = glassTurn;
       if (glassDone !== turn || theBar.classList.contains('waiting')) break;
-      const small = theBar.classList.contains('small'), hidden = small ? !leaving : !theBar.classList.contains('n-round') && faint();
+      const small = theBar.classList.contains('small'), hidden = small ? !leaving : !leaving && !theBar.classList.contains('n-round') && faint();
       if (hidden && glassHid) break;   /* already out of sight: leave the phone free to draw the bar */
       const parts = glassParts().map(({ id, x, y, width, height }) => ({ id, x, y, width, height, fixed:true, hidden }));
       if (!hidden && (springing || leaving)) {   /* the page reaches the screen a frame later than the real glass, so that waits a frame too */
@@ -963,8 +980,8 @@ async function moveGlass() {
       try { await Aura.glass.frames(parts); glassHid = hidden; }
       catch { if (turn === glassTurn) { canRide = false; updateGlass(); } break; }   /* can't be moved: wait for the bar to rest instead */
       if (turn !== glassTurn) continue;
-      if (!hidden && !theBar.classList.contains('small')) theBar.classList.add('n-round');
-      if (small && leaving) { leaving--; glassAgain = true; }
+      if (!hidden && !leaving && !theBar.classList.contains('small') && !faint()) theBar.classList.add('n-round');
+      if (leaving) { leaving--; glassAgain = true; }
       if (rising()) { await nextFrame(); glassAgain = true; }
     }
   } finally { glassBusy = false; }
@@ -991,11 +1008,8 @@ async function startGlass() {
     small = theBar.classList.contains('small');
     const now = [glassWanted(), document.documentElement.classList.contains('light'), canRide].join();
     if (now !== last) { last = now; updateGlass(); }
-    else if (small && !wasSmall) {   /* ours come back under the real ones, which leave two frames later, so there is never a gap */
-      if (canRide && theBar.classList.contains('n-round')) leaving = 2;
-      theBar.classList.remove('n-round');
-      moveGlass();
-    } else if (!small && wasSmall) leaving = 0;
+    else if (small && !wasSmall) partGlass();
+    else if (!small && wasSmall) leaving = 0;
     else if (wasHid && !hid) moveGlass();
   };
   const watch = new MutationObserver(check);
