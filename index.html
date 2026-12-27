@@ -23,6 +23,14 @@ let lastColors = null;
 try { if (window.Aura) lastColors = localStorage.getItem('phoneColors'); } catch {}
 document.documentElement.classList.toggle('light', lastColors ? lastColors === 'light' : lightMode.matches);
 if (lastColors) for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = lastColors === 'light' ? '#ffffff' : '#232429';
+/* Once the App Clip has been used and left, it is only a flashlight, until the App Clip is deleted from the phone (that wipes this note) */
+const isLamp = () => document.documentElement.classList.contains('lamp');
+function becomeLamp() {
+  document.documentElement.classList.add('lamp');
+  document.title = 'Flashlight';
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = '#000000';
+}
+try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
 </script>
 <style>
   /* Colors: dark matches the mockups; the light set is used when the phone is in light mode */
@@ -195,9 +203,26 @@ if (lastColors) for (const m of document.querySelectorAll('meta[name="theme-colo
   /* Phones set to Reduce Transparency or Increase Contrast get solid buttons */
   @media (prefers-reduced-transparency:reduce) { .glass, .light .glass, html:not(.light) .onsite .bar .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; } }
   @media (prefers-contrast:more) { .glass, .light .glass, html:not(.light) .onsite .bar .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:inset 0 0 0 1.5px var(--ink); } }
+
+  /* The flashlight page */
+  .lamp-page { display:none; }
+  html.lamp { color-scheme:dark; } html.lamp, .lamp body { background:#000; }
+  .lamp .app { display:none; }
+  .lamp .lamp-page { display:grid; place-items:center; position:fixed; inset:0; background:#000; }
+  .lamp-page button { width:180px; height:180px; padding:0; border:0; background:none; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  .lamp-page svg { width:96px; height:120px; margin:auto; }
+  .lamp-page .rays { opacity:0; transition:opacity .12s; }
+  .lamp-page [aria-pressed="true"] .rays { opacity:1; }
 </style>
 </head>
 <body>
+<div class="lamp-page"><button type="button" id="lamp" aria-label="Flashlight" aria-pressed="false">
+  <svg viewBox="0 0 96 120" fill="#fff" aria-hidden="true">
+    <path class="rays" d="M48 4v14M22 9l6 12M74 9l-6 12" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    <path d="M29 29h38a4 4 0 0 1 4 4v5H25v-5a4 4 0 0 1 4-4z"/>
+    <path fill-rule="evenodd" d="M25 43h46c0 9-3 13-7 18-2 2.500-3 5-3 8v39a7 7 0 0 1-7 7H42a7 7 0 0 1-7-7V69c0-3-1-5.500-3-8-4-5-7-9-7-18zM48 66a5 5 0 0 0-5 5v9a5 5 0 0 0 10 0v-9a5 5 0 0 0-5-5z"/>
+  </svg>
+</button></div>
 <div class="app">
   <main>
     <div class="page" id="home">
@@ -590,12 +615,13 @@ $('openAgain').onclick = () => openTyping(lastSearch);
 /* StatsCross result: show the live site inside the app; the back arrow returns to the results */
 /* The clock area: white while StatsCross is open, otherwise the page's light or dark color */
 function paintTop() {
+  if (isLamp()) return;
   const root = document.documentElement.classList;
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = root.contains('site-open') || root.contains('light') ? '#ffffff' : '#232429';
 }
 /* The App Clip picks its own theme, which its real glass follows, from this color. If it is stuck on the other theme, tell it again */
 function nudgeTheme() {
-  if (holdColors || lightMode.matches === document.documentElement.classList.contains('light')) return;
+  if (isLamp() || holdColors || lightMode.matches === document.documentElement.classList.contains('light')) return;
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.remove();
   const m = document.createElement('meta');
   m.name = 'theme-color';
@@ -892,7 +918,7 @@ function openInSafari() {
   location.href = $('statscross').href.replace(/^https:/, 'x-safari-https:');   /* iPhone-only address that means "open this in Safari" */
 }
 function onTilt(e) {
-  if (e.beta === null || e.gamma === null) return;
+  if (isLamp() || e.beta === null || e.gamma === null) return;
   const rad = Math.PI / 180, up = Math.cos(e.beta * rad) * Math.cos(e.gamma * rad);   /* 1 = flat, screen up; -1 = flat, screen down */
   if (up > -0.5) faceDownDone = false;   /* picked up again, so it can happen again */
   if (up > -0.9) { faceDownSince = 0; return; }
@@ -904,6 +930,7 @@ addEventListener('deviceorientation', onTilt);
 /* iPhones only share movement after asking, and only allow asking during a tap */
 if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
   addEventListener('click', function ask() {
+    if (isLamp()) return;
     removeEventListener('click', ask, true);
     askingMotion = true;
     DeviceOrientationEvent.requestPermission().catch(() => {}).then(() => setTimeout(() => {
@@ -932,7 +959,7 @@ function partGlass() {
 }
 /* the App Clip's glass comes in the App Clip's own theme: until that matches the page, ours is used */
 const sameTheme = () => lightMode.matches === document.documentElement.classList.contains('light');
-const glassWanted = () => sameTheme() && !popupUp() && (canRide || !(rising() || theBar.classList.contains('small'))) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+const glassWanted = () => !isLamp() && sameTheme() && !popupUp() && (canRide || !(rising() || theBar.classList.contains('small'))) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
 function glassParts() {
   const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
   return [{ id:'back', symbol:'chevron.left', ...box('.g1') }, { id:'tabs', symbol:'square.on.square', ...box('.g3') }];
@@ -1020,6 +1047,37 @@ async function startGlass() {
   updateGlass();
 }
 startGlass();
+
+/* ---- The flashlight that takes over ----
+   The first tap leaves a note on the phone, so the next start is the flashlight. Leaving the App Clip switches to it right away.
+   Only the App Clip does this: a browser or a computer always shows the search page. */
+let inClip = false, lampOn = false, lampTurn = 0;
+const leaveNote = () => { if (inClip) try { localStorage.setItem('used', '1'); } catch {} };
+const showLamp = on => { lampOn = on; $('lamp').setAttribute('aria-pressed', on); };
+async function readLamp() {
+  const turn = lampTurn;
+  try { const s = await Aura.torch.get(); if (turn === lampTurn) showLamp(!!s.on); } catch {}
+}
+$('lamp').addEventListener('click', async () => {
+  const turn = ++lampTurn;
+  showLamp(!lampOn);
+  try { const s = await (lampOn ? Aura.torch.on() : Aura.torch.off()); if (turn === lampTurn && s) showLamp(!!s.on); }
+  catch { if (turn === lampTurn) showLamp(false); }
+});
+addEventListener('pointerdown', leaveNote, true);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { if (isLamp()) readLamp(); return; }
+  if (!inClip || isLamp()) return;
+  leaveNote();
+  becomeLamp();
+  if (app.classList.contains('onsite')) closeSite();
+});
+async function startLamp() {
+  if (!window.Aura) return;
+  try { inClip = !!(await Aura.capabilities()).appClip; } catch {}
+  if (isLamp()) readLamp();
+}
+startLamp();
 
 /* One swipe up from the bottom leaves the App Clip, like in any app. App Clips normally keep the first swipe from every edge for
    the page, so it took two. The other edges stay as they were. */
