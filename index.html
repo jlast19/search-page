@@ -55,7 +55,8 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .bar.small svg { transform:translate(calc(-1.5 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.8); }
   .bar.small .side { opacity:0; }
   /* The round buttons are real Apple glass drawn by the App Clip (see "Real glass" in the script), so ours step aside */
-  .bar.n-round .g1, .bar.n-round .g3, .bar.n-round .round { visibility:hidden; transition:none; }
+  .bar.n-round .g1, .bar.n-round .g3, .bar.n-round .round { visibility:hidden; }
+  .bar.n-round .g1, .bar.n-round .g3 { transition:all .34s cubic-bezier(.3,.75,.25,1), visibility 0s; }
 
   /* The small pill has its own words and magnifier, measured from Safari's */
   #barIcon, #barText, .mini { transition:opacity .2s; }
@@ -810,12 +811,16 @@ if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requ
 }
 
 /* ---- Real glass: in the App Clip or Aura Browser on iOS 26+, the app draws the two round buttons in Apple's own glass ----
-   It always sits on top of the page, so it is only there while the full bar is at rest on the search pages.
+   It always sits on top of the page, so it is only there while the full bar shows on the search pages. After a search it is made
+   ready while the bar is still hidden, then rides up with it. When the pill grows back it grows along.
    The middle bar, the small pill and StatsCross keep the page's own glass, because the app can't put our icons on real glass. */
-let glassReady = false, glassTurn = 0, glassTimer;
+let glassReady = false, glassTurn = 0, glassTimer, glassDone = 0, canRide = true;
 const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
-const glassWanted = () => !popupUp() && !['small', 'waiting', 'arriving'].some(c => theBar.classList.contains(c)) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+const rising = () => ['waiting', 'arriving'].some(c => theBar.classList.contains(c));
+const growing = () => document.querySelector('.g1').getAnimations().length > 0;
+const faint = () => getComputedStyle(document.querySelector('.g1')).opacity < .5;
+const glassWanted = () => !popupUp() && !theBar.classList.contains('small') && (canRide || !rising()) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
 function glassParts() {
   const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
   return [{ id:'back', symbol:'chevron.left', ...box('.g1') }, { id:'tabs', symbol:'square.on.square', ...box('.g3') }];
@@ -831,17 +836,35 @@ async function drawGlass(turn) {
     for (const part of glassParts()) {
       if (turn !== glassTurn) return;
       drawn.add(part.id);
-      await Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:false, ...part });
+      await Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:theBar.classList.contains('waiting') || faint(), ...part });
     }
-    if (turn === glassTurn) theBar.classList.add('n-round');
+    if (turn !== glassTurn) return;
+    glassDone = turn;
+    if (canRide) moveGlass(); else theBar.classList.add('n-round');
   } catch { if (turn === glassTurn) clearGlass(); }
 }
-function updateGlass() {
+/* Keeps the real glass on the bar: every frame while it rises or grows, and once more when it rests.
+   Real glass can't fade, so while the buttons grow out of the pill it takes over once they are half visible */
+async function moveGlass() {
+  const turn = glassTurn;
+  try {
+    for (let moving = true; moving;) {
+      if (turn !== glassTurn || glassDone !== turn || theBar.classList.contains('waiting')) return;
+      moving = rising() || growing();
+      const hidden = faint();
+      await Aura.glass.frames(glassParts().map(({ id, x, y, width, height }) => ({ id, x, y, width, height, fixed:true, hidden })));
+      if (turn !== glassTurn) return;
+      if (!hidden) theBar.classList.add('n-round');
+      if (moving) await new Promise(requestAnimationFrame);
+    }
+  } catch { if (turn === glassTurn) { canRide = false; updateGlass(); } }   /* can't be moved: wait for the bar to rest instead */
+}
+function updateGlass(grew) {
   if (!glassReady) return;
   const turn = ++glassTurn;
   clearTimeout(glassTimer);
   clearGlass();
-  if (glassWanted()) glassTimer = setTimeout(() => drawGlass(turn), 380);   /* wait for the bar to finish moving */
+  if (glassWanted()) glassTimer = setTimeout(() => drawGlass(turn), rising() || (canRide && grew === true) ? 0 : 380);   /* otherwise wait for the bar to finish moving */
 }
 async function startGlass() {
   if (!window.Aura || !Aura.glass) return;
@@ -851,13 +874,17 @@ async function startGlass() {
   } catch { return; }
   glassReady = true;
   Aura.on('glass.tap', e => { if (e && e.id === 'back' && onResults && glassWanted()) showPage(false); });
-  let last = '';
+  let last = '', hid = false, small = false;
   const watch = new MutationObserver(() => {
+    const wasHid = hid, wasSmall = small;
+    hid = theBar.classList.contains('waiting');
+    small = theBar.classList.contains('small');
     const now = [glassWanted(), document.documentElement.classList.contains('light')].join();
-    if (now !== last) { last = now; updateGlass(); }
+    if (now !== last) { last = now; updateGlass(wasSmall && !small); }
+    else if (wasHid && !hid) moveGlass();
   });
   for (const el of [theBar, app, typing, $('popup'), document.documentElement].filter(Boolean)) watch.observe(el, { attributes:true, attributeFilter:['class'] });
-  addEventListener('resize', updateGlass);
+  addEventListener('resize', () => { if (glassDone !== glassTurn || !(rising() || growing())) updateGlass(); });   /* the closing keyboard must not restart it */
   document.addEventListener('visibilitychange', updateGlass);
   updateGlass();
 }
