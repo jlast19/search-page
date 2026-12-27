@@ -159,6 +159,13 @@ document.documentElement.classList.toggle('light', lightMode.matches);
     mask:linear-gradient(#000 4%, rgba(0,0,0,.7) 9%, rgba(0,0,0,.38) 18%, rgba(0,0,0,.2) 24%, transparent 36% 64%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.38) 82%, rgba(0,0,0,.7) 91%, #000 96%) border-box intersect, linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0) border-box; }
   .rim > * { position:absolute; inset:0; }
   @media (prefers-contrast:more) { .light .glow, .light .rim { display:none; } }
+  /* The glow is a lot to redraw at every size, so it rests while the bar moves and fades back in after */
+  .light .glow { transition:opacity .25s; }
+  .light .rim { animation:rimIn .25s; }
+  .light .bar.moving .rim { visibility:hidden; inset:auto; width:3px; height:3px; animation:none; }
+  .light .bar.springing .glow { opacity:0; transition:opacity .06s; }
+  .light .bar.moving .glass { transition:none; }
+  @keyframes rimIn { from { opacity:0; } }
   /* Its thin gray edge: faint along the top and bottom, darker at the round ends */
   @media not all and (prefers-contrast:more) {
     .light .glass::after { inset:-.667px; padding:0; border:.667px solid transparent; opacity:1;   /* two of the iPhone's own pixels */
@@ -794,6 +801,8 @@ function placeBar() {
   words2(p.big, size, 0); words2(p.mini, .8 * size / .765, 1.5);
   p.big.style.opacity = words < .5 ? 1 : 0;
   p.mini.style.opacity = words < .5 ? 0 : 1;
+  p.bar.classList.toggle('moving', springing || (shrunk > 0 && shrunk < 1));
+  p.bar.classList.toggle('springing', springing);
   if (p.bar.classList.contains('n-round') || !toPill) moveGlass();
 }
 function stepBar(now) {
