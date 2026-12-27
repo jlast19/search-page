@@ -783,7 +783,7 @@ function placeBar() {
   /* the round buttons keep their distance from the bar's ends */
   p.g1.style.transform = `translate(${u(left - 212)}, ${u(drop)}) scale(${s})`;
   p.g3.style.transform = `translate(${u(right - 712)}, ${u(drop)}) scale(${s})`;
-  p.g1.style.opacity = p.g3.style.opacity = roundShow;
+  p.g1.style.opacity = p.g3.style.opacity = Math.max(0, (roundShow - .4) / .6);   /* their glass is gone before their icons are */
   const put = (el, x, to) => el.setAttribute('transform', `translate(${to} ${1863 + drop}) scale(${s}) translate(${-x} -1863)`);
   put(p.back, 137.5, left - 74.5); put(p.tabs, 786.5, right + 74.5); put(p.lines, 272.5, left + 60.5 * s);
   for (const el of p.right) put(el, 655, right - 57 * s);
@@ -802,12 +802,12 @@ function stepBar(now) {
   barTime = now;
   const goal = barGoal();
   if (springing) {
-    const f = 20, d = shrunk - goal, c = speed + f * d, e = Math.exp(-f * dt);   /* a spring without a bounce */
+    const f = toPill ? 26 : 20, d = shrunk - goal, c = speed + f * d, e = Math.exp(-f * dt);   /* a spring without a bounce */
     shrunk = goal + (d + c * dt) * e;
     speed = (speed - f * c * dt) * e;
     words = near(words, +toPill, .09);
-    roundShow = near(roundShow, +!toPill, toPill ? .25 : .2);
-    sideShow = near(sideShow, +!toPill, toPill ? .22 : .2);
+    roundShow = near(roundShow, +!toPill, .2);
+    sideShow = near(sideShow, +!toPill, toPill ? .18 : .2);
     if (Math.abs(shrunk - goal) < .002 && Math.abs(speed) < .05 && words === +toPill && roundShow === +!toPill && sideShow === +!toPill) { springing = false; speed = 0; }
   }
   if (!springing) {
