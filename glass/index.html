@@ -714,22 +714,39 @@ if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requ
 }
 
 /* ---- Real glass (trial): in the App Clip or Aura Browser on iOS 26+, the app draws the bar in Apple's own glass ----
-   1 = round buttons only; 2 = the bar too, with Apple's words and icons; 3 = the bar too, clear, over our own words and icons.
+   1 = the bar too, with its icons and words as one line of Apple's text (iPhones have the icons as characters);
+   2 = the bar too, with separate icons on glass too tiny to see; 3 = round buttons only, with our own middle bar.
    It always sits on top of the page, so it is only there while the bar is at rest on the search pages.
    StatsCross keeps the page's own glass: real glass takes its color from what is behind it and would turn white there. */
 let glassStyle = 1, glassReady = false, glassTurn = 0, glassTimer;
 const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
 const isSmall = () => theBar.classList.contains('small');
-const glassWanted = () => !popupUp() && !(isSmall() && glassStyle === 1) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+const glassWanted = () => !popupUp() && !(isSmall() && glassStyle === 3) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
+const ICON = { menu:'\u{100300}', search:'\u{1002AB}', mic:'\u{1002B0}' };
+const pen = document.createElement('canvas').getContext('2d');
+/* One line for the whole bar: icons at each end, words in the middle, spaces in between that can't wrap */
+function barLine(words, size, width) {
+  pen.font = `600 ${size}px -apple-system, sans-serif`;
+  const space = pen.measureText('\u00a0').width, icon = size * 1.2;
+  const room = text => (width - 2 * icon - (icon + space + pen.measureText(text).width)) / 2;
+  let text = words;
+  while (text.length > 1 && room(text) < 3 * space) text = text.slice(0, -2).trimEnd() + '…';
+  const gap = '\u00a0'.repeat(Math.max(1, Math.floor(room(text) / space)));
+  return ICON.menu + gap + ICON.search + '\u00a0' + text.replace(/ /g, '\u00a0') + gap + ICON.mic;
+}
 function glassParts() {
   const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
-  const unit = app.clientWidth / 924, bar = box('.g2'), parts = [];
-  const icon = (id, center, symbol) => ({ id, symbol, style:'clear', fontSize:19, x:center * unit + app.getBoundingClientRect().left - 45 * unit, y:bar.y + bar.height / 2 - 45 * unit, width:90 * unit, height:90 * unit });
-  if (glassStyle > 1) parts.push({ id:'bar', ...bar, ...(glassStyle === 2 ? { symbol:'magnifyingglass', title:$('barText').textContent, fontSize:(isSmall() ? 35 : 46) * unit } : { style:'clear' }) });
-  if (isSmall()) return parts;
-  if (glassStyle === 2) parts.push(icon('menu', 272.5, 'text.alignleft'), icon('mic', 655, 'mic'));
-  parts.push({ id:'back', symbol:'chevron.left', ...box('.g1') }, { id:'tabs', symbol:'square.on.square', ...box('.g3') });
+  const unit = app.clientWidth / 924, left = app.getBoundingClientRect().left, bar = box('.g2'), parts = [], words = $('barText').textContent, small = isSmall();
+  const tiny = (id, center, symbol) => ({ id, symbol, style:'clear', fontSize:14, x:left + center * unit - .5, y:bar.y + bar.height / 2 - .5, width:1, height:1 });
+  if (glassStyle < 3) {
+    const extra = small ? (glassStyle === 1 ? 20 : 64) * unit : 0, size = (small ? 33 : glassStyle === 1 ? 42 : 46) * unit;   /* Apple keeps a margin inside, so the pill needs a little more width */
+    const line = small ? ICON.search + '\u00a0' + words.replace(/ /g, '\u00a0') : barLine(words, size, bar.width - 40);
+    parts.push({ id:'bar', ...bar, x:bar.x - extra / 2, width:bar.width + extra, fontSize:size, ...(glassStyle === 1 ? { title:line } : { symbol:'magnifyingglass', title:words.replace(/ /g, '\u00a0') }) });
+  }
+  if (small) return parts;
+  if (glassStyle === 2) parts.push(tiny('menu', 272.5, 'text.alignleft'), tiny('mic', 655, 'mic'));
+  parts.push({ id:'back', symbol:'chevron.left', fontSize:18, ...box('.g1') }, { id:'tabs', symbol:'square.on.square', fontSize:18, ...box('.g3') });
   return parts;
 }
 function showOurs() { theBar.classList.remove('n-round', 'n-bar', 'n-words'); }
@@ -748,8 +765,8 @@ async function drawGlass(turn) {
     }
     if (turn !== glassTurn) return;
     theBar.classList.toggle('n-round', !isSmall());
-    theBar.classList.toggle('n-bar', glassStyle > 1);
-    theBar.classList.toggle('n-words', glassStyle === 2);
+    theBar.classList.toggle('n-bar', glassStyle < 3);
+    theBar.classList.toggle('n-words', glassStyle < 3);
   } catch { if (turn === glassTurn) clearGlass(); }
 }
 function updateGlass() {
