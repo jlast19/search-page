@@ -208,8 +208,8 @@ try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
   .lamp-page { display:none; }
   html.lamp { color-scheme:dark; } html.lamp, .lamp body { background:#000; }
   .lamp .app { display:none; }
-  .lamp .lamp-page { display:grid; place-items:center; position:fixed; inset:0; background:#000; }
-  .lamp-page button { width:180px; height:180px; padding:0; border:0; background:none; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  .lamp .lamp-page { touch-action:none; user-select:none; -webkit-user-select:none; display:grid; place-items:center; position:fixed; inset:0; background:#000; }
+  .lamp-page button { width:180px; height:180px; padding:0; border:0; background:none; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:none; }
   .lamp-page svg { width:96px; height:120px; margin:auto; }
   .lamp-page .rays { opacity:0; transition:opacity .12s; }
   .lamp-page [aria-pressed="true"] .rays { opacity:1; }
@@ -1062,6 +1062,7 @@ async function readLamp() {
   try { const s = await Aura.torch.get(); if (turn === lampTurn) showLamp(!!s.on); } catch {}
 }
 $('lamp').addEventListener('click', async () => {
+  if (performance.now() - swipedAt < 500) return;
   const turn = ++lampTurn;
   showLamp(!lampOn);
   try { const s = await (lampOn ? Aura.torch.on() : Aura.torch.off()); if (turn === lampTurn && s) showLamp(!!s.on); }
@@ -1075,6 +1076,35 @@ document.addEventListener('visibilitychange', () => {
   becomeLamp();
   if (app.classList.contains('onsite')) closeSite();
 });
+/* Two fingers swiped together, in any direction, bring the search page back. The note stays, so leaving again is the flashlight again */
+let fingers = null, swipedAt = -1000;
+function leaveLamp() {
+  swipedAt = performance.now();
+  if (lampOn) { lampTurn++; showLamp(false); try { Promise.resolve(Aura.torch.off()).catch(() => {}); } catch {} }
+  document.documentElement.classList.remove('lamp');
+  document.title = 'Search Page Mockup';
+  if (typing.classList.contains('on')) closeTyping();
+  paintTop();
+  fitScreen(); skipClockSpace(); placeTyping();
+  setBar(onResults ? lastSearch : 'no');   /* its words can't be measured while the page is hidden */
+  shrinkBar(false);
+  placeBar();
+  lastTop = document.querySelector('main').scrollTop;
+}
+{
+  const page = document.querySelector('.lamp-page'), spots = e => [...e.touches].map(t => ({ id:t.identifier, x:t.clientX, y:t.clientY }));
+  page.addEventListener('touchstart', e => { fingers = e.touches.length === 2 ? spots(e) : null; }, { passive:true });
+  page.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!fingers || e.touches.length !== 2) return;
+    const now = spots(e), moved = fingers.map(a => { const b = now.find(t => t.id === a.id); return b ? { x:b.x - a.x, y:b.y - a.y } : { x:0, y:0 }; });
+    const [a, b] = moved, far = Math.hypot(a.x, a.y), far2 = Math.hypot(b.x, b.y);
+    if (Math.min(far, far2) < 70 || a.x * b.x + a.y * b.y < .7 * far * far2) return;   /* both far enough, and the same way: not a pinch */
+    fingers = null;
+    leaveLamp();
+  }, { passive:false });
+  for (const ev of ['touchend', 'touchcancel']) page.addEventListener(ev, () => { fingers = null; }, { passive:true });
+}
 async function startLamp() {
   if (!window.Aura) return;
   try { inClip = !!(await Aura.capabilities()).appClip; } catch {}
