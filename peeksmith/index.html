@@ -31,8 +31,10 @@
 <div class="card">
   <div class="row"><span>Connection</span><b id="state">Not connected</b></div>
   <div class="row"><span>Device</span><b id="name">—</b></div>
+  <div class="row"><span>Model</span><b id="model">—</b></div>
   <div class="row"><span>Battery</span><b id="battery">—</b></div>
   <div class="row"><span>Last button pressed</span><b id="pressed">None yet</b></div>
+  <div class="row"><span>Messages from it</span><b id="answers" style="overflow-wrap:anywhere">None yet</b></div>
 </div>
 
 <h2>Send to the PeekSmith</h2>
@@ -44,16 +46,7 @@
   <button disabled data-do="live">Type live: off</button>
 </div>
 
-<h2>Find out why nothing shows</h2>
-<p>Tap the button and watch the PeekSmith for about 20 seconds. It buzzes before each test. Remember every letter you see on it.</p>
-<button class="wide" style="margin-top:0" disabled data-do="tryAll">Send TEST A to TEST D</button>
-<div class="card" style="margin-top:8px">
-  <div class="row"><span>Sending now</span><b id="now">—</b></div>
-  <div class="row"><span>PeekSmith version</span><b id="version">—</b></div>
-  <div class="row"><span>Its answers</span><b id="answers">None yet</b></div>
-  <div class="row"><span>Refused</span><b id="refused">None</b></div>
-  <div class="row"><span>Bluetooth details</span><b id="details" style="font-size:13px;overflow-wrap:anywhere">—</b></div>
-</div>
+<button class="wide" disabled data-do="long">Try a long sentence</button>
 
 <script>
 /*!
@@ -396,29 +389,30 @@
 const $ = id => document.getElementById(id);
 const STATES = { scanning:'Looking for it…', connecting:'Connecting…', connected:'Connected', disconnected:'Not connected', reconnecting:'Reconnecting…' };
 const BUTTONS = { side:'Side', left:'Left', right:'Right' }, PRESSES = { click:'click', longpress:'long press' };
-let ps = null, busy = false, live = false, liveTimer, trying = '';
-const heard = new Set(), wait = ms => new Promise(r => setTimeout(r, ms));
-/* Vibrate works, so each try goes out exactly the same way as a vibrate and only the kind of text changes */
-const WAYS = {
-  A: ['$TEST A'],                                  /* the normal text command */
-  B: ['#TEST B'],                                  /* the older one, for older PeekSmith software */
-  C: ["'TEST C"],                                  /* text without the playing card lookup */
-  D: ['/Tfau', '/Tcwh', '/Tbbk', '$TEST D'],       /* normal font, white on black, then the text */
-};
-async function tryAll() {
-  heard.clear(); $('answers').textContent = 'None yet'; $('refused').textContent = 'None';
-  $('now').textContent = 'Asking for its version';
-  try { $('version').textContent = await ps.query('/?f', 'if', 3000); } catch { $('version').textContent = 'No answer'; }
-  const refused = [];
-  for (const name in WAYS) {
-    trying = name; $('now').textContent = 'TEST ' + name;
-    try { for (const text of ['~.', ...WAYS[name]]) await ps.send(text); }
-    catch (e) { refused.push(name + ' (' + (e && e.message || e) + ')'); $('refused').textContent = refused.join(', '); }
-    await wait(3000);
+let ps = null, busy = false, live = false, liveTimer;
+const heard = new Set();
+/* Older PeekSmiths don't have the FFE2 part, only know the older # text command, and only show plain letters */
+const isOld = info => { const all = (info && info.services || []).flatMap(s => s.characteristics || []); return all.length > 0 && !all.some(c => /^(0000)?FFE2/i.test(c.uuid)); };
+const SWAPS = { '‘':"'", '’':"'", '“':'"', '”':'"', '–':'-', '—':'-', '…':'...', '♥':'H', '♦':'D', '♣':'C', '♠':'S' };
+const plain = text => [...text.normalize('NFD').replace(/[\u0300-\u036f\ufe0f]/g, '')].map(c => SWAPS[c] || (c === '\n' || (c >= ' ' && c <= '~') ? c : '?')).join('');
+/* Its screen fits 4 lines of 21 letters. Longer text is split between words, and each line is filled with spaces so the next one starts in the right place */
+function oldText(text) {
+  text = plain(text).trim();
+  if (!text) return '# ';
+  if (text.length <= 21 && !text.includes('\n')) return '#' + text;
+  const lines = [];
+  for (const part of text.split('\n')) {
+    let line = '';
+    for (let word of part.split(/ +/)) {
+      if (line && line.length + 1 + word.length > 21) { lines.push(line); line = ''; }
+      while (word.length > 21) { lines.push(word.slice(0, 21)); word = word.slice(21); }
+      line += (line ? ' ' : '') + word;
+    }
+    lines.push(line);
   }
-  trying = ''; $('now').textContent = 'Done';
-  return 'Done. Which letters did you see on the PeekSmith?';
+  return '#' + lines.slice(0, 4).map((l, i, all) => i < all.length - 1 ? l.padEnd(21) : l).join('');
 }
+const showText = text => ps.old ? ps.send(oldText(text)) : ps.text(text);
 const say = text => { $('said').textContent = text; };
 function show() {
   const on = !!(ps && ps.connected);
@@ -427,14 +421,14 @@ function show() {
   for (const b of document.querySelectorAll('[data-do]')) b.disabled = !on;
 }
 async function readBattery() {
-  try { $('battery').textContent = await ps.battery() + '%'; } catch { $('battery').textContent = 'No answer'; }
+  try { $('battery').textContent = await ps.battery() + '%'; } catch { $('battery').textContent = 'Not given'; }
 }
 function newPeekSmith() {
   const p = new AuraPeekSmith({ lang:'en', timeout:20 });
   p.on('status', s => { $('state').textContent = STATES[s.state] || s.state; if (s.name) $('name').textContent = s.name; show(); });
   p.on('connect', () => setTimeout(readBattery, 300));
-  p.on('connect', () => { const all = p.info && p.info.services || []; $('details').textContent = all.map(s => s.uuid.slice(0, 8) + ': ' + (s.characteristics || []).map(c => c.uuid.slice(0, 8) + ' ' + (c.properties || []).join('/')).join(', ')).join(' | ') || 'Not given'; });
-  p.on('line', ({ line }) => { if (trying) heard.add(trying + ': ' + line); else heard.add(line); $('answers').textContent = [...heard].slice(-8).join(', '); });
+  p.on('connect', () => { p.old = isOld(p.info); $('model').textContent = p.old ? 'Older PeekSmith' : 'PeekSmith 3 or similar'; });
+  p.on('line', ({ line }) => { heard.add(line); $('answers').textContent = [...heard].slice(-8).join(', '); });
   for (const kind in PRESSES) p.on(kind, e => { $('pressed').textContent = (BUTTONS[e.position] || e.position) + ', ' + PRESSES[kind]; });
   return p;
 }
@@ -447,7 +441,7 @@ $('connect').onclick = async () => {
       ps = newPeekSmith();
       await ps.connect();
       say('Connected! Look at the PeekSmith.');
-      await ps.text('Connected');
+      await showText('Connected');
     }
   } catch (e) {
     $('state').textContent = 'Not connected';
@@ -456,9 +450,9 @@ $('connect').onclick = async () => {
   busy = false; show();
 };
 const ACTIONS = {
-  tryAll: async () => { busy = true; show(); for (const b of document.querySelectorAll('[data-do]')) b.disabled = true; try { return await tryAll(); } finally { busy = false; trying = ''; show(); } },
-  text: async () => { await ps.text($('text').value); return 'Sent: ' + $('text').value; },
-  clear: async () => { await ps.clear(); return 'The PeekSmith\'s screen should be empty.'; },
+  long: async () => { await showText('Your card was the queen of hearts and you picked it at the start'); return 'It should show the whole sentence without cutting words in half.'; },
+  text: async () => { await showText($('text').value); return 'Sent: ' + $('text').value; },
+  clear: async () => { await (ps.old ? showText('') : ps.clear()); return 'The PeekSmith\'s screen should be empty.'; },
   vibrate: async () => { await ps.vibrate('.-'); return 'You should feel one short and one long buzz.'; },
   live: async () => { live = !live; document.querySelector('[data-do="live"]').textContent = 'Type live: ' + (live ? 'on' : 'off'); return live ? 'Now type in the box. It shows up as you type.' : ''; },
 };
@@ -468,7 +462,7 @@ for (const b of document.querySelectorAll('[data-do]')) b.onclick = async () => 
 /* Live typing waits for a short pause, because the PeekSmith only takes a few messages a second */
 $('text').addEventListener('input', () => {
   clearTimeout(liveTimer);
-  if (live) liveTimer = setTimeout(() => { if (ps && ps.connected) ps.text($('text').value).catch(() => {}); }, 350);
+  if (live) liveTimer = setTimeout(() => { if (ps && ps.connected) showText($('text').value).catch(() => {}); }, 350);
 });
 (async () => {
   if (!AuraPeekSmith.isAvailable()) { $('where').textContent = window.Aura ? 'This App Clip doesn\'t offer Bluetooth.' : 'Not open in AuraClip, so it can\'t connect here.'; show(); return; }
