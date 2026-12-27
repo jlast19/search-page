@@ -44,6 +44,17 @@
   <button disabled data-do="live">Type live: off</button>
 </div>
 
+<h2>Find out why nothing shows</h2>
+<p>Tap the button and watch the PeekSmith for about 20 seconds. It buzzes before each test. Remember every letter you see on it.</p>
+<button class="wide" style="margin-top:0" disabled data-do="tryAll">Send TEST A to TEST D</button>
+<div class="card" style="margin-top:8px">
+  <div class="row"><span>Sending now</span><b id="now">—</b></div>
+  <div class="row"><span>PeekSmith version</span><b id="version">—</b></div>
+  <div class="row"><span>Its answers</span><b id="answers">None yet</b></div>
+  <div class="row"><span>Refused</span><b id="refused">None</b></div>
+  <div class="row"><span>Bluetooth details</span><b id="details" style="font-size:13px;overflow-wrap:anywhere">—</b></div>
+</div>
+
 <script>
 /*!
  * aura-peeksmith.js — Pilote l'Electricks PeekSmith 3 depuis une page ouverte dans Aura.
@@ -159,7 +170,7 @@
       }
 
       this._emit('status', { state: 'connecting', name: this.name });
-      await bt.connect(this.id, { timeout: this.options.timeout });
+      this.info = await bt.connect(this.id, { timeout: this.options.timeout });
       this._listen();
       await bt.startNotifications(this.id, SERVICE, MAIN);
       // Les commandes envoyées trop tôt sont perdues sans erreur.
@@ -385,7 +396,29 @@
 const $ = id => document.getElementById(id);
 const STATES = { scanning:'Looking for it…', connecting:'Connecting…', connected:'Connected', disconnected:'Not connected', reconnecting:'Reconnecting…' };
 const BUTTONS = { side:'Side', left:'Left', right:'Right' }, PRESSES = { click:'click', longpress:'long press' };
-let ps = null, busy = false, live = false, liveTimer;
+let ps = null, busy = false, live = false, liveTimer, trying = '';
+const heard = new Set(), wait = ms => new Promise(r => setTimeout(r, ms));
+/* Vibrate works, so each try goes out exactly the same way as a vibrate and only the kind of text changes */
+const WAYS = {
+  A: ['$TEST A'],                                  /* the normal text command */
+  B: ['#TEST B'],                                  /* the older one, for older PeekSmith software */
+  C: ["'TEST C"],                                  /* text without the playing card lookup */
+  D: ['/Tfau', '/Tcwh', '/Tbbk', '$TEST D'],       /* normal font, white on black, then the text */
+};
+async function tryAll() {
+  heard.clear(); $('answers').textContent = 'None yet'; $('refused').textContent = 'None';
+  $('now').textContent = 'Asking for its version';
+  try { $('version').textContent = await ps.query('/?f', 'if', 3000); } catch { $('version').textContent = 'No answer'; }
+  const refused = [];
+  for (const name in WAYS) {
+    trying = name; $('now').textContent = 'TEST ' + name;
+    try { for (const text of ['~.', ...WAYS[name]]) await ps.send(text); }
+    catch (e) { refused.push(name + ' (' + (e && e.message || e) + ')'); $('refused').textContent = refused.join(', '); }
+    await wait(3000);
+  }
+  trying = ''; $('now').textContent = 'Done';
+  return 'Done. Which letters did you see on the PeekSmith?';
+}
 const say = text => { $('said').textContent = text; };
 function show() {
   const on = !!(ps && ps.connected);
@@ -400,6 +433,8 @@ function newPeekSmith() {
   const p = new AuraPeekSmith({ lang:'en', timeout:20 });
   p.on('status', s => { $('state').textContent = STATES[s.state] || s.state; if (s.name) $('name').textContent = s.name; show(); });
   p.on('connect', () => setTimeout(readBattery, 300));
+  p.on('connect', () => { const all = p.info && p.info.services || []; $('details').textContent = all.map(s => s.uuid.slice(0, 8) + ': ' + (s.characteristics || []).map(c => c.uuid.slice(0, 8) + ' ' + (c.properties || []).join('/')).join(', ')).join(' | ') || 'Not given'; });
+  p.on('line', ({ line }) => { if (trying) heard.add(trying + ': ' + line); else heard.add(line); $('answers').textContent = [...heard].slice(-8).join(', '); });
   for (const kind in PRESSES) p.on(kind, e => { $('pressed').textContent = (BUTTONS[e.position] || e.position) + ', ' + PRESSES[kind]; });
   return p;
 }
@@ -421,6 +456,7 @@ $('connect').onclick = async () => {
   busy = false; show();
 };
 const ACTIONS = {
+  tryAll: async () => { busy = true; show(); for (const b of document.querySelectorAll('[data-do]')) b.disabled = true; try { return await tryAll(); } finally { busy = false; trying = ''; show(); } },
   text: async () => { await ps.text($('text').value); return 'Sent: ' + $('text').value; },
   clear: async () => { await ps.clear(); return 'The PeekSmith\'s screen should be empty.'; },
   vibrate: async () => { await ps.vibrate('.-'); return 'You should feel one short and one long buzz.'; },
