@@ -886,11 +886,20 @@ barParts.g2.addEventListener('click', () => {
   flash.classList.add('lit');
 });
 
-/* ---- Face down: laying the phone on its screen opens StatsCross in the real Safari app ---- */
+/* ---- Face down: laying the phone on its screen opens StatsCross in the real Safari app and closes the App Clip ---- */
 let askingMotion = false, faceDownSince = 0, faceDownDone = false;
 function openInSafari() {
   location.href = $('statscross').href.replace(/^https:/, 'x-safari-https:');   /* iPhone-only address that means "open this in Safari" */
 }
+/* Once Safari has taken over the screen, the App Clip shuts itself down (AuraKit's way: Aura.quit crashes it on purpose, because
+   App Clips can't close normally). If Safari never opens, it stays open. Only the App Clip does this, not Aura Browser. */
+let quitUntil = 0;
+function closeBehindSafari() {
+  if (document.visibilityState !== 'hidden' || performance.now() > quitUntil) return;
+  quitUntil = 0;
+  try { if (window.Aura && Aura.quit) Promise.resolve(Aura.quit({})).catch(() => {}); } catch {}
+}
+document.addEventListener('visibilitychange', closeBehindSafari);
 function onTilt(e) {
   if (e.beta === null || e.gamma === null) return;
   const rad = Math.PI / 180, up = Math.cos(e.beta * rad) * Math.cos(e.gamma * rad);   /* 1 = flat, screen up; -1 = flat, screen down */
@@ -898,7 +907,7 @@ function onTilt(e) {
   if (up > -0.9) { faceDownSince = 0; return; }
   if (faceDownDone) return;
   if (!faceDownSince) faceDownSince = e.timeStamp;
-  else if (e.timeStamp - faceDownSince >= 400) { faceDownDone = true; faceDownSince = 0; openInSafari(); }
+  else if (e.timeStamp - faceDownSince >= 400) { faceDownDone = true; faceDownSince = 0; quitUntil = performance.now() + 5000; openInSafari(); }
 }
 addEventListener('deviceorientation', onTilt);
 /* iPhones only share movement after asking, and only allow asking during a tap */
