@@ -34,7 +34,7 @@
   <div class="row"><span>Model</span><b id="model">—</b></div>
   <div class="row"><span>Battery</span><b id="battery">—</b></div>
   <div class="row"><span>Last button pressed</span><b id="pressed">None yet</b></div>
-  <div class="row"><span>Messages from it</span><b id="answers" style="overflow-wrap:anywhere">None yet</b></div>
+  <div class="row"><span>Sent by the PeekSmith</span><b id="answers" style="overflow-wrap:anywhere">Nothing yet</b></div>
 </div>
 
 <h2>Send to the PeekSmith</h2>
@@ -390,7 +390,7 @@ const $ = id => document.getElementById(id);
 const STATES = { scanning:'Looking for it…', connecting:'Connecting…', connected:'Connected', disconnected:'Not connected', reconnecting:'Reconnecting…' };
 const BUTTONS = { side:'Side', left:'Left', right:'Right' }, PRESSES = { click:'click', longpress:'long press' };
 let ps = null, busy = false, live = false, liveTimer;
-const heard = new Set();
+const heard = [], wait = ms => new Promise(r => setTimeout(r, ms));
 /* Older PeekSmiths don't have the FFE2 part, only know the older # text command, and only show plain letters */
 const isOld = info => { const all = (info && info.services || []).flatMap(s => s.characteristics || []); return all.length > 0 && !all.some(c => /^(0000)?FFE2/i.test(c.uuid)); };
 const SWAPS = { '‘':"'", '’':"'", '“':'"', '”':'"', '–':'-', '—':'-', '…':'...', '♥':'H', '♦':'D', '♣':'C', '♠':'S' };
@@ -417,38 +417,57 @@ const say = text => { $('said').textContent = text; };
 function show() {
   const on = !!(ps && ps.connected);
   $('connect').disabled = busy || !AuraPeekSmith.isAvailable();
-  $('connect').textContent = busy ? 'Please wait…' : on ? 'Disconnect' : 'Connect to PeekSmith';
+  $('connect').textContent = busy ? 'Looking for the PeekSmith…' : on ? 'Disconnect' : 'Connect to PeekSmith';
   for (const b of document.querySelectorAll('[data-do]')) b.disabled = !on;
 }
 async function readBattery() {
   try { $('battery').textContent = await ps.battery() + '%'; } catch { $('battery').textContent = 'Not given'; }
 }
 function newPeekSmith() {
-  const p = new AuraPeekSmith({ lang:'en', timeout:20 });
+  const p = new AuraPeekSmith({ lang:'en', timeout:20, autoReconnect:false });
   p.on('status', s => { $('state').textContent = STATES[s.state] || s.state; if (s.name) $('name').textContent = s.name; show(); });
   p.on('connect', () => setTimeout(readBattery, 300));
   p.on('connect', () => { p.old = isOld(p.info); $('model').textContent = p.old ? 'Older PeekSmith' : 'PeekSmith 3 or similar'; });
-  p.on('line', ({ line }) => { heard.add(line); $('answers').textContent = [...heard].slice(-8).join(', '); });
+  p.on('disconnect', () => { if (wanted) setTimeout(keepConnected, 500); });
   for (const kind in PRESSES) p.on(kind, e => { $('pressed').textContent = (BUTTONS[e.position] || e.position) + ', ' + PRESSES[kind]; });
   return p;
 }
-$('connect').onclick = async () => {
+/* Connects as soon as the page opens, and keeps trying until it works. Only the Disconnect button stops it */
+let wanted = true;
+async function keepConnected() {
   if (busy) return;
-  busy = true; say(''); show();
-  try {
-    if (ps && ps.connected) { await ps.disconnect(); $('battery').textContent = '—'; }
-    else {
-      ps = newPeekSmith();
+  busy = true; show();
+  while (wanted && !(ps && ps.connected)) {
+    if (document.hidden) { await wait(500); continue; }
+    try {
+      ps = ps || newPeekSmith();
+      ps.id = null;
       await ps.connect();
       say('Connected! Look at the PeekSmith.');
       await showText('Connected');
+    } catch (e) {
+      $('state').textContent = 'Not connected';
+      say('Not found yet, trying again. Is it on, and is the PeekSmith app closed? (' + (e && e.message || e) + ')');
+      await wait(2000);
     }
-  } catch (e) {
-    $('state').textContent = 'Not connected';
-    say('That didn\'t work: ' + (e && e.message || e));
   }
   busy = false; show();
+}
+$('connect').onclick = async () => {
+  if (busy) return;
+  if (ps && ps.connected) { wanted = false; await ps.disconnect(); $('battery').textContent = '—'; say(''); show(); }
+  else { wanted = true; keepConnected(); }
 };
+/* Everything the PeekSmith sends, exactly as it arrives. Unreadable parts are shown as numbers */
+let arrived = 0;
+function watchRaw() {
+  Aura.on('bluetooth.notification', d => {
+    if (!ps || d.id !== ps.id) return;
+    const v = d.value, all = [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)];
+    heard.push(all.map(b => b > 32 && b < 127 ? String.fromCharCode(b) : '[' + b + ']').join(''));
+    $('answers').textContent = ++arrived + ': ' + heard.slice(-4).join('  ');
+  });
+}
 const ACTIONS = {
   long: async () => { await showText('Your card was the queen of hearts and you picked it at the start'); return 'It should show the whole sentence without cutting words in half.'; },
   text: async () => { await showText($('text').value); return 'Sent: ' + $('text').value; },
@@ -466,8 +485,9 @@ $('text').addEventListener('input', () => {
 });
 (async () => {
   if (!AuraPeekSmith.isAvailable()) { $('where').textContent = window.Aura ? 'This App Clip doesn\'t offer Bluetooth.' : 'Not open in AuraClip, so it can\'t connect here.'; show(); return; }
-  $('where').textContent = 'Ready. Turn the PeekSmith on first.';
-  show();
+  $('where').textContent = 'Turn the PeekSmith on. It connects by itself.';
+  watchRaw();
+  keepConnected();
 })();
 </script>
 </body>
