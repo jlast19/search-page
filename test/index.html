@@ -27,6 +27,19 @@
 <h1>App Clip test</h1>
 <p id="where">Checking…</p>
 
+<h2>Listening</h2>
+<div class="buttons">
+  <button id="earGo">1: Start listening</button>
+  <button id="micGo">2: Test the microphone</button>
+</div>
+<div class="card" style="margin-top:8px">
+  <div class="row"><span>Speech to text</span><b id="earState">Not tried yet</b></div>
+  <div class="row"><span>Microphone</span><b id="micState">Not tried yet</b></div>
+  <div class="row"><span>Time listening</span><b id="earTime">0 s</b></div>
+  <div class="row"><span>Had to restart</span><b id="earAgain">0 times</b></div>
+</div>
+<p style="margin:12px 0 0"><b>What it heard:</b> <span id="earText">nothing yet</span></p>
+
 <h2>Light and dark mode</h2>
 <div class="card">
   <div class="row"><span>Phone's real setting</span><b id="phoneMode">…</b></div>
@@ -107,6 +120,62 @@ for (const b of document.querySelectorAll('[data-do]')) b.onclick = async () => 
   b.disabled = true; say('');
   try { say(await limit(ACTIONS[b.dataset.do](b), 6000)); } catch (e) { say('That didn\'t work: ' + (e && e.message || e)); }
   b.disabled = false;
+};
+/* Listening: Apple's speech to text through the page, and the plain microphone as a second choice */
+let ear = null, earOn = false, earStart = 0, earAgain = 0, earKept = '', earNow = '', earHeard = false;
+function earNew() {
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  ear = new Rec();
+  const mine = ear;
+  ear.lang = 'en-US'; ear.continuous = true; ear.interimResults = true;
+  ear.onstart = () => { $('earState').textContent = 'Listening'; };
+  ear.onresult = e => {
+    earNow = [...e.results].map(r => r[0].transcript.trim()).join(' ');
+    if (earNow) { earHeard = true; $('earState').textContent = 'Works'; }
+    $('earText').textContent = (earKept + ' ' + earNow).trim() || 'nothing yet';
+  };
+  ear.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    earOn = false;
+    $('earState').textContent = 'Error: ' + e.error;
+  };
+  ear.onend = () => {
+    if (mine !== ear) return;
+    earKept = (earKept + ' ' + earNow).trim(); earNow = '';
+    if (!earOn) { $('earGo').textContent = '1: Start listening'; return; }
+    earAgain++; $('earAgain').textContent = earAgain + (earAgain === 1 ? ' time' : ' times');
+    setTimeout(() => { if (earOn) earNew(); }, 250);
+  };
+  try { ear.start(); } catch (e) { earOn = false; $('earState').textContent = 'Error: ' + (e.message || e); $('earGo').textContent = '1: Start listening'; }
+}
+$('earGo').onclick = () => {
+  if (earOn) { earOn = false; ear.stop(); $('earGo').textContent = '1: Start listening'; if (!earHeard) $('earState').textContent = 'Stopped, heard nothing'; return; }
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) { $('earState').textContent = 'Missing'; return; }
+  earOn = true; earHeard = false; earAgain = 0; earKept = earNow = ''; earStart = Date.now();
+  $('earAgain').textContent = '0 times'; $('earText').textContent = 'nothing yet'; $('earState').textContent = 'Starting…'; $('earGo').textContent = 'Stop listening';
+  earNew();
+};
+setInterval(() => { if (earOn) $('earTime').textContent = Math.round((Date.now() - earStart) / 1000) + ' s'; }, 500);
+$('micGo').onclick = async () => {
+  if (earOn) $('earGo').click();
+  let stream, sound;
+  try {
+    $('micState').textContent = 'Asking…';
+    stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    sound = new (window.AudioContext || window.webkitAudioContext)();
+    await sound.resume();
+    const meter = sound.createAnalyser(), data = new Uint8Array(meter.fftSize);
+    sound.createMediaStreamSource(stream).connect(meter);
+    let loudest = 0;
+    for (let i = 0; i < 40; i++) {
+      $('micState').textContent = 'Say something… ' + Math.ceil(4 - i / 10);
+      await new Promise(r => setTimeout(r, 100));
+      meter.getByteTimeDomainData(data);
+      for (const v of data) loudest = Math.max(loudest, Math.abs(v - 128));
+    }
+    $('micState').textContent = loudest > 6 ? 'Works' : 'On, but heard nothing';
+  } catch (e) { $('micState').textContent = 'Error: ' + (e.name || e); }
+  finally { stream?.getTracks().forEach(t => t.stop()); sound?.close(); }
 };
 light.addEventListener('change', showMode);
 start();
