@@ -460,15 +460,17 @@ addEventListener('scroll', () => { if (navigator.standalone === true && scrollY)
 for (const ms of [300, 1000, 2500]) setTimeout(fitScreen, ms);   /* iPhones can settle on a size late without saying so */
 
 
-/* App Clips and in-app browsers can start the page below the clock. The drawing already has 111 units of blank clock space, so drop it there. */
+/* The drawing has 111 units of blank clock space, which is right for a notch. Dynamic Island phones need more and home button phones less, so the
+   page moves up or down by the difference. App Clips and in-app browsers can also start the page below the clock: there it is dropped completely. */
 function skipClockSpace() {
   if ($('typing').classList.contains('on')) return;
   const inset = parseFloat(getComputedStyle($('inset')).paddingTop) || 0;
-  const phone = matchMedia('(pointer:coarse)').matches && innerWidth < 600 && innerHeight > innerWidth && navigator.standalone !== true;
-  const below = phone && (inset === 0 || screen.height - innerHeight >= inset - 3);
+  const phone = matchMedia('(pointer:coarse)').matches && innerWidth < 600 && innerHeight > innerWidth;
+  const below = phone && navigator.standalone !== true && (inset === 0 || screen.height - innerHeight >= inset - 3);
   const el = document.querySelector('.app');
   el.classList.toggle('below-clock', below);
-  el.style.setProperty('--skip', below ? 111 / 924 * innerWidth + 'px' : '0px');
+  const room = 111 / 924 * innerWidth, extra = below ? room : phone && inset ? room - inset : 0;
+  el.style.setProperty('--skip', (Math.abs(extra) < 1 ? 0 : extra) + 'px');
 }
 skipClockSpace();
 for (const ev of ['resize', 'pageshow']) addEventListener(ev, skipClockSpace);
@@ -506,7 +508,8 @@ if (window.visualViewport) for (const ev of ['resize', 'scroll']) visualViewport
 
 /* Height of the clock area when the iPhone starts the page below it instead of behind it */
 function clockArea() {
-  if (app.classList.contains('below-clock')) return parseFloat(app.style.getPropertyValue('--skip')) || 0;
+  const skip = parseFloat(app.style.getPropertyValue('--skip')) || 0;
+  if (skip) return skip;
   const inset = parseFloat(getComputedStyle($('inset')).paddingTop) || 0;
   const gap = screen.height - app.offsetHeight;
   return navigator.standalone === true && inset === 0 && innerWidth < 600 && gap > 0 && gap <= 70 ? gap : 0;
