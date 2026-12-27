@@ -113,6 +113,14 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   /* Light mode glass, and a soft shade so the iPhone's white clock can be read on a white page */
   .clock { display:none; position:absolute; inset:0 0 auto; height:env(safe-area-inset-top); z-index:6; pointer-events:none; background:linear-gradient(rgba(60,64,72,.62), rgba(60,64,72,.5) 70%, rgba(60,64,72,0)); }
   .light .clock { display:block; }
+  /* Dark glass, measured from Apple's real glass on the iPhone: neutral gray, the page barely shows through, light fades in from the
+     top edge, and a thin line runs along the top and bottom and turns dark at the round ends */
+  html:not(.light) .glass { background:linear-gradient(rgba(56,55,60,.8), rgba(54,53,58,.8)); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+  @media not all and (prefers-contrast:more) {
+    html:not(.light) .bar .glass { box-shadow:inset 0 4px 5px rgba(255,255,255,.07), inset 0 -2px 3px rgba(255,255,255,.09); }
+    html:not(.light) .bar .glass::after { opacity:1; background:linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,.35) 4%, rgba(255,255,255,.08) 9%, rgba(255,255,255,.19) 22% 78%, rgba(255,255,255,.08) 91%, rgba(0,0,0,.35) 96%, rgba(0,0,0,.5)); }
+    html:not(.light) .bar:not(.small) .g2::after { background:linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,.35) 2%, rgba(255,255,255,.12) 5%, rgba(255,255,255,.3) 12% 88%, rgba(255,255,255,.12) 95%, rgba(0,0,0,.35) 98%, rgba(0,0,0,.5)); }
+  }
   /* Light glass, measured from Safari in light mode: white light along the inside of the top and bottom edges, a soft shade that
      curves around the inside of the top and sides, and a faint shadow underneath only */
   .light .glass { background:rgba(255,255,255,.84); -webkit-backdrop-filter:blur(5px) saturate(160%); backdrop-filter:blur(5px) saturate(160%);
@@ -145,7 +153,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .onsite .reload { display:inline; }
   .onsite #barReload { display:inline; pointer-events:auto; cursor:pointer; }
   /* The bar keeps the phone's color over the white site, like Safari's. The dark glass is solid there, in the exact shade it has over the dark pages. */
-  html:not(.light) .onsite .bar .glass { background:linear-gradient(165deg, rgba(255,255,255,.17), rgba(255,255,255,.05) 45%, rgba(255,255,255,.10)), rgb(36,38,47); }
+  html:not(.light) .onsite .bar .glass { background:linear-gradient(rgb(56,55,60), rgb(53,52,57)); }
 
   /* Phones set to Reduce Transparency or Increase Contrast get solid buttons */
   @media (prefers-reduced-transparency:reduce) { .glass, .light .glass, html:not(.light) .onsite .bar .glass { background:var(--c-1a1a1c); -webkit-backdrop-filter:none; backdrop-filter:none; } }
@@ -718,7 +726,7 @@ if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requ
    2 = the bar too, with separate icons on glass too tiny to see; 3 = round buttons only, with our own middle bar.
    It always sits on top of the page, so it is only there while the bar is at rest on the search pages.
    StatsCross keeps the page's own glass: real glass takes its color from what is behind it and would turn white there. */
-let glassStyle = 1, glassReady = false, glassTurn = 0, glassTimer;
+let glassStyle = 3, glassReady = false, glassTurn = 0, glassTimer;
 const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
 const isSmall = () => theBar.classList.contains('small');
