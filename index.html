@@ -1085,8 +1085,14 @@ async function oneSwipeHome() {
   if (!window.Aura || !Aura.systemGestures) return;
   try { if ((await Aura.capabilities()).appClip) await Aura.systemGestures.defer(['top', 'left', 'right']); } catch {}
 }
-oneSwipeHome();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) oneSwipeHome(); });
+/* The App Clip stays upright when the phone is turned sideways */
+async function stayUpright() {
+  if (!window.Aura || !Aura.orientation) return;
+  try { if ((await Aura.capabilities()).appClip) await Aura.orientation.lock('portrait'); } catch {}
+}
+const setUpClip = () => { oneSwipeHome(); stayUpright(); };
+setUpClip();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setUpClip(); });
 
 /* ---- Glow: in light mode Apple's glass is brighter than white. Measured from HDR screenshots: 1.05 times white all over, 1.2 times
    along the top and bottom. Page colors stop at white, so the graphics chip draws a picture 1.6 times as bright as white, laid over
