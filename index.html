@@ -49,23 +49,14 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .g2 { left:calc(212 / 924 * 100cqw); width:calc(500 / 924 * 100cqw); }
   .g3 { left:calc(728.5 / 924 * 100cqw); width:calc(116 / 924 * 100cqw); }
   /* Scrolling down shrinks the bar to a small pill, like Safari's; scrolling up or tapping it brings it back */
-  .bar .glass, .bar svg { transition:all .34s cubic-bezier(.3,.75,.25,1); }
-  .bar svg { transform-origin:50.32% 29.74%; }
-  .bar .side { transition:opacity .16s; }
-  .bar.small svg { transform:translate(calc(-1.5 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.8); }
-  .bar.small .side { opacity:0; }
+  /* (the script places every part; see "The bottom bar shrinks") */
+  .bar .glass { transition:background .34s, box-shadow .2s; }
   /* The round buttons are real Apple glass drawn by the App Clip (see "Real glass" in the script), so ours step aside */
-  .bar.n-round .g1, .bar.n-round .g3, .bar.n-round .round { visibility:hidden; }
-  .bar.n-round .g1, .bar.n-round .g3 { transition:all .34s cubic-bezier(.3,.75,.25,1), visibility 0s; }
+  .bar.n-round .g1, .bar.n-round .g3, .bar.n-round .round { opacity:0 !important; }
 
   /* The small pill has its own words and magnifier, measured from Safari's */
-  #barIcon, #barText, .mini { transition:opacity .2s; }
-  .mini, .bar.small #barIcon, .bar.small #barText { opacity:0; }
-  .bar.small .mini { opacity:1; }
   .bar.small #barBack { pointer-events:none; }
-  .bar.small .g1 { opacity:0; transform:translate(calc(190 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.5); }
-  .bar.small .g3 { opacity:0; transform:translate(calc(-190 / 924 * 100cqw), calc(66 / 924 * 100cqw)) scale(.5); }
-  .bar.small .g2 { top:calc(86 / 924 * 100cqw); height:calc(76 / 924 * 100cqw); width:calc(var(--pill, 200) / 924 * 100cqw); left:calc((462.5 - var(--pill, 200) / 2) / 924 * 100cqw); pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .bar.small .g2 { pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   /* The small pill's edge, traced from Safari in dark mode: a thin light line along the top and bottom that turns dark at the round ends */
   .glass::after { content:""; position:absolute; inset:0; border-radius:inherit; padding:.8px; opacity:0; transition:opacity .34s;
     background:linear-gradient(90deg, rgba(0,0,0,.85), rgba(0,0,0,.6) 4%, rgba(255,255,255,.10) 9%, rgba(255,255,255,.27) 22% 78%, rgba(255,255,255,.10) 91%, rgba(0,0,0,.6) 96%, rgba(0,0,0,.85));
@@ -119,6 +110,11 @@ document.documentElement.classList.toggle('light', lightMode.matches);
   .loading :is(.line, .lineglow) { opacity:1; }
   .loaded :is(.line, .lineglow) { transition:opacity .25s; }
   .bar.small .lineglow { display:none; }
+  /* Tapping the pill lights up the glass for a moment */
+  .flash { position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:0; background:radial-gradient(closest-side, rgba(190,200,230,.36), rgba(190,200,230,.24)); }
+  .light .flash { background:rgba(255,255,255,.5); }
+  .flash.lit { animation:flash .38s ease-out; }
+  @keyframes flash { from { opacity:1; } }
   .typing { position:absolute; inset:0; z-index:5; overflow:hidden; background:var(--c-212025); opacity:0; visibility:hidden; transition:opacity .15s ease-out, visibility 0s .15s; }
   .typing.on { opacity:1; visibility:visible; transition:opacity .15s ease-out; }
   .typing input { position:absolute; left:calc(128 / 924 * 100cqw); top:calc(130 / 924 * 100cqw - var(--up, 0px)); width:calc(680 / 924 * 100cqw); height:calc(102 / 924 * 100cqw); padding:0; border:0; outline:0; border-radius:0; background:none; color:var(--c-eaebf0); font:400 max(16px, calc(41 / 924 * 100cqw)) "Google Sans",-apple-system,"Segoe UI",sans-serif; }
@@ -136,7 +132,7 @@ document.documentElement.classList.toggle('light', lightMode.matches);
     body { display:grid; place-items:center; background:#000; }
     .app { width:402px; height:min(870px, calc(100dvh - 32px)); border-radius:44px; box-shadow:0 0 0 1px #48484a; }
   }
-  @media (prefers-reduced-motion:reduce) { .popup, .typing, .typing.on, .site, .onsite .site, .bar .glass, .bar svg, .bar .side, .glass::after, #barIcon, #barText, .mini { transition:none !important; } }
+  @media (prefers-reduced-motion:reduce) { .popup, .typing, .typing.on, .site, .onsite .site, .bar .glass, .glass::after { transition:none !important; } }
 
   /* Light mode glass, and a soft shade so the iPhone's white clock can be read on a white page */
   .clock { display:none; position:absolute; inset:0 0 auto; height:env(safe-area-inset-top); z-index:6; pointer-events:none; background:linear-gradient(rgba(60,64,72,.62), rgba(60,64,72,.5) 70%, rgba(60,64,72,0)); }
@@ -358,19 +354,17 @@ document.documentElement.classList.toggle('light', lightMode.matches);
 
   <div class="site" id="site"></div>
   <div class="bar" aria-hidden="true">
-  <div class="glass g1"></div><div class="glass g2"><i class="line"></i><i class="lineglow"></i></div><div class="glass g3"></div>
+  <div class="glass g1"></div><div class="glass g2"><i class="line"></i><i class="lineglow"></i><i class="flash"></i></div><div class="glass g3"></div>
   <svg viewBox="0 1805 924 195">
     <g class="l">
       <path class="side round" stroke-width="7.500" d="M144 1840 121.500 1862 144 1884"/>
-      <path class="side" stroke-width="6" d="M252 1848.500H293M252 1863H293M252 1877H279"/>
-      <g id="barIcon" stroke-width="5.050"><circle cx="431.800" cy="1860.800" r="12.150"/><path stroke-width="7.300" d="M441.500 1870.700 448.300 1877.600"/></g>
+      <path class="side lines" stroke-width="6" d="M252 1848.500H293M252 1863H293M252 1877H279"/>
       <g class="side mic" stroke-width="5.550"><rect x="648.600" y="1840.650" width="12.650" height="27.350" rx="6.325"/><path d="M639.300 1858.400V1861.500a15.600 15.600 0 0 0 31.200 0V1858.400M654.900 1877.100V1885.900M644.400 1885.900H665.200"/></g>
       <g class="side reload" stroke-width="5.800"><path d="M672.900 1865.800A16.900 16.900 0 1 1 656 1848.900H663"/><path d="M655.900 1840.400 664.700 1849.400 655.700 1858.500"/></g>
       <g class="side round" stroke-width="6.500"><path d="M768 1876h-3a8 8 0 0 1-8-8V1843a8 8 0 0 1 8-8H790a8 8 0 0 1 8 8v3"/><rect x="772" y="1849" width="42" height="42" rx="8"/></g>
     </g>
-    <text id="barText" class="sys" x="461" y="1878.500" font-size="46" font-weight="500">no</text>
-    <g class="l mini" id="miniIcon" stroke-width="4.9"><circle r="10.55"/><path stroke-width="6.7" d="M8.500 8.500 15 15"/></g>
-    <text id="miniText" class="sys mini" y="1877.400" font-size="44" font-weight="565" letter-spacing=".6">no</text>
+    <g id="bigText"><g class="l"><g id="barIcon" stroke-width="5.050"><circle cx="431.800" cy="1860.800" r="12.150"/><path stroke-width="7.300" d="M441.500 1870.700 448.300 1877.600"/></g></g><text id="barText" class="sys" x="461" y="1878.500" font-size="46" font-weight="500">no</text></g>
+    <g id="smallText" style="opacity:0"><g class="l mini" id="miniIcon" stroke-width="4.9"><circle r="10.55"/><path stroke-width="6.7" d="M8.500 8.500 15 15"/></g><text id="miniText" class="sys mini" y="1877.400" font-size="44" font-weight="565" letter-spacing=".6">no</text></g>
     <rect id="barBack" x="80" y="1807" width="115" height="112" fill="transparent"/>
     <rect id="barReload" x="618" y="1807" width="94" height="112" fill="transparent"/>
   </svg>
@@ -576,6 +570,7 @@ function setBar(text) {
   document.querySelector('.bar').style.setProperty('--pill', pill);
   $('miniIcon').setAttribute('transform', `translate(${toBar(start + 60.2)} 1860.250)`);
   mini.setAttribute('x', toBar(start + 81.9));
+  placeBar();
 }
 function showPage(results) {
   if (!results) stopLoading();
@@ -768,20 +763,99 @@ for (const ev of ['visibilitychange', 'pageshow', 'focus']) (ev === 'visibilityc
 askPhone();
 setInterval(askPhone, 2000);
 
-/* ---- The bottom bar shrinks on the way down and grows back on the way up ---- */
-let lastTop = 0, moved = 0;
-function shrinkBar(small) { document.querySelector('.bar').classList.toggle('small', small); moved = 0; }
-document.querySelector('main').addEventListener('scroll', e => {
-  if (app.classList.contains('onsite')) return;
-  const m = e.currentTarget, top = Math.min(Math.max(m.scrollTop, 0), m.scrollHeight - m.clientHeight);   /* ignore the bounce past either end */
-  const step = top - lastTop;
-  lastTop = top;
-  if (step * moved < 0) moved = 0;
-  moved += step;
-  if (top <= 2 || moved < -10) shrinkBar(false);
-  else if (moved > 18) shrinkBar(true);
-}, { passive: true });
-document.querySelector('.g2').addEventListener('click', () => shrinkBar(false));
+/* ---- The bottom bar shrinks on the way down and grows back on the way up, copied from a recording of Safari ----
+   One number, shrunk, says how small the bar is (0 = full, 1 = pill), and every part is placed from it, so they always move together.
+   A slow scroll pulls the bar along; about a third of the way it lets go and springs to the other size. */
+const barParts = (() => {
+  const bar = document.querySelector('.bar'), all = s => [...bar.querySelectorAll(s)];
+  return { bar, g1:all('.g1')[0], g2:all('.g2')[0], g3:all('.g3')[0], back:all('path.round')[0], tabs:all('g.round')[0], lines:all('.lines')[0], right:all('.mic, .reload'), big:$('bigText'), mini:$('smallText') };
+})();
+let shrunk = 0, speed = 0, toPill = false, pull = 0, springing = false, touching = false, barFrame = 0, barTime = 0, letGo;
+let words = 0, roundShow = 1, sideShow = 1;   /* words: 0 = big, 1 = small */
+const calmMotion = matchMedia('(prefers-reduced-motion:reduce)');
+/* how far to scroll before it lets go: Safari's distances, or less on a short page */
+const barReach = () => { const m = document.querySelector('main'), max = m.scrollHeight - m.clientHeight; return Math.max(1, toPill ? Math.min(62, max * .6) : Math.min(31, max * .5)); };
+const barGoal = () => !canRide ? +toPill : toPill ? 1 - pull / barReach() / 3 : pull / barReach() / 3;
+function placeBar() {
+  const p = barParts, u = n => `calc(${n.toFixed(3)} / 924 * 100cqw)`, pill = parseFloat(p.bar.style.getPropertyValue('--pill')) || 200;
+  const w = 500 - (500 - pill) * shrunk, mid = 462 + shrunk / 2, s = 1 - shrunk / 3, drop = 66 * shrunk, left = mid - w / 2, right = mid + w / 2;
+  Object.assign(p.g2.style, { left:u(left), width:u(w), top:u(1 + 85 * shrunk), height:u(114 - 38 * shrunk) });
+  /* the round buttons keep their distance from the bar's ends */
+  p.g1.style.transform = `translate(${u(left - 212)}, ${u(drop)}) scale(${s})`;
+  p.g3.style.transform = `translate(${u(right - 712)}, ${u(drop)}) scale(${s})`;
+  p.g1.style.opacity = p.g3.style.opacity = roundShow;
+  const put = (el, x, to) => el.setAttribute('transform', `translate(${to} ${1863 + drop}) scale(${s}) translate(${-x} -1863)`);
+  put(p.back, 137.5, left - 74.5); put(p.tabs, 786.5, right + 74.5); put(p.lines, 272.5, left + 60.5 * s);
+  for (const el of p.right) put(el, 655, right - 57 * s);
+  p.back.style.opacity = p.tabs.style.opacity = roundShow * (1 - .25 * Math.min(1, shrunk * 3));
+  p.lines.style.opacity = sideShow;
+  for (const el of p.right) el.style.opacity = sideShow;
+  const size = 1 - .235 * words, words2 = (el, k, x) => el.setAttribute('transform', `translate(${465 - x} ${1863 + drop}) scale(${k}) translate(-465 -1863)`);
+  words2(p.big, size, 0); words2(p.mini, .8 * size / .765, 1.5);
+  p.big.style.opacity = words < .5 ? 1 : 0;
+  p.mini.style.opacity = words < .5 ? 0 : 1;
+  if (p.bar.classList.contains('n-round') || !toPill) moveGlass();
+}
+function stepBar(now) {
+  barFrame = 0;
+  const dt = Math.min(Math.max((now - barTime) / 1000, .004), .034), near = (v, to, secs) => v < to ? Math.min(to, v + dt / secs) : Math.max(to, v - dt / secs);
+  barTime = now;
+  const goal = barGoal();
+  if (springing) {
+    const f = 20, d = shrunk - goal, c = speed + f * d, e = Math.exp(-f * dt);   /* a spring without a bounce */
+    shrunk = goal + (d + c * dt) * e;
+    speed = (speed - f * c * dt) * e;
+    words = near(words, +toPill, .09);
+    roundShow = near(roundShow, +!toPill, toPill ? .25 : .2);
+    sideShow = near(sideShow, +!toPill, toPill ? .22 : .2);
+    if (Math.abs(shrunk - goal) < .002 && Math.abs(speed) < .05 && words === +toPill && roundShow === +!toPill && sideShow === +!toPill) { springing = false; speed = 0; }
+  }
+  if (!springing) {
+    shrunk = goal;
+    if (!toPill) sideShow = Math.max(0, 1 - shrunk / .31);
+  }
+  placeBar();
+  if (springing) wakeBar();
+}
+function wakeBar() { if (!barFrame) barFrame = requestAnimationFrame(stepBar); }
+function springBar() { if (!springing) { springing = true; barTime = performance.now() - 8; } wakeBar(); }
+function shrinkBar(small) {
+  const bar = barParts.bar;
+  if (small === toPill && !pull && !springing) return;
+  toPill = small; pull = 0;
+  bar.classList.toggle('small', small);
+  if (calmMotion.matches || bar.classList.contains('waiting')) {   /* no movement wanted, or nobody can see it */
+    shrunk = words = +small; roundShow = sideShow = +!small; speed = 0; springing = false;
+    placeBar();
+  } else springBar();
+}
+/* Lifting the finger early: back to where it was */
+function barLetGo() { clearTimeout(letGo); letGo = setTimeout(() => { if (!touching && pull) { pull = 0; springBar(); } }, 140); }
+let lastTop = 0;
+{
+  const page = document.querySelector('main');
+  page.addEventListener('scroll', () => {
+    if (app.classList.contains('onsite')) return;
+    const max = page.scrollHeight - page.clientHeight, top = Math.min(Math.max(page.scrollTop, 0), max);   /* ignore the bounce past either end */
+    const step = top - lastTop;
+    lastTop = top;
+    if (top <= 2) { if (toPill || pull) shrinkBar(false); return; }
+    if (!step) return;
+    pull = Math.max(0, pull + (toPill ? -step : step));
+    if (pull >= barReach()) shrinkBar(!toPill);
+    else if (!calmMotion.matches) wakeBar();
+    barLetGo();
+  }, { passive:true });
+  page.addEventListener('touchstart', () => { touching = true; }, { passive:true });
+  for (const ev of ['touchend', 'touchcancel']) page.addEventListener(ev, e => { touching = e.touches.length > 0; barLetGo(); }, { passive:true });
+}
+barParts.g2.addEventListener('click', () => {
+  if (!toPill) return;
+  shrinkBar(false);
+  const flash = barParts.g2.querySelector('.flash');   /* the glass lights up under the finger */
+  flash.style.animation = 'none'; void flash.offsetWidth; flash.style.animation = '';
+  flash.classList.add('lit');
+});
 
 /* ---- Face down: laying the phone on its screen opens StatsCross in the real Safari app ---- */
 let askingMotion = false, faceDownSince = 0, faceDownDone = false;
@@ -818,8 +892,7 @@ let glassReady = false, glassTurn = 0, glassTimer, glassDone = 0, canRide = true
 const theBar = document.querySelector('.bar'), drawn = new Set();
 const popupUp = () => { const p = $('popup'); return p && !p.classList.contains('out'); };
 const rising = () => ['waiting', 'arriving'].some(c => theBar.classList.contains(c));
-const growing = () => document.querySelector('.g1').getAnimations().length > 0;
-const faint = () => getComputedStyle(document.querySelector('.g1')).opacity < .5;
+const faint = () => roundShow < 1 || shrunk > .06;
 const glassWanted = () => !popupUp() && !theBar.classList.contains('small') && (canRide || !rising()) && !app.classList.contains('onsite') && !typing.classList.contains('on') && !document.hidden;
 function glassParts() {
   const box = s => { const r = document.querySelector(s).getBoundingClientRect(); return { x:r.left, y:r.top, width:r.width, height:r.height }; };
@@ -836,28 +909,34 @@ async function drawGlass(turn) {
     for (const part of glassParts()) {
       if (turn !== glassTurn) return;
       drawn.add(part.id);
-      await Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:theBar.classList.contains('waiting') || faint(), ...part });
+      await Aura.glass.set({ title:'', style:'regular', tint:null, color, fontSize:18, cornerRadius:null, fixed:true, hidden:theBar.classList.contains('waiting') || (canRide && faint()), ...part });
     }
     if (turn !== glassTurn) return;
     glassDone = turn;
     if (canRide) moveGlass(); else theBar.classList.add('n-round');
   } catch { if (turn === glassTurn) clearGlass(); }
 }
-/* Keeps the real glass on the bar: every frame while it rises or grows, and once more when it rests.
-   Real glass can't fade, so while the buttons grow out of the pill it takes over once they are half visible */
+/* Keeps the real glass on the bar whenever the bar moves. Real glass can't fade, so when the pill grows back our own buttons
+   fade in and the real ones take over just before the bar comes to rest */
+let glassBusy = false, glassAgain = false;
 async function moveGlass() {
-  const turn = glassTurn;
+  if (!glassReady || !canRide) return;
+  glassAgain = true;
+  if (glassBusy) return;
+  glassBusy = true;
   try {
-    for (let moving = true; moving;) {
-      if (turn !== glassTurn || glassDone !== turn || theBar.classList.contains('waiting')) return;
-      moving = rising() || growing();
-      const hidden = faint();
-      await Aura.glass.frames(glassParts().map(({ id, x, y, width, height }) => ({ id, x, y, width, height, fixed:true, hidden })));
-      if (turn !== glassTurn) return;
+    while (glassAgain) {
+      glassAgain = false;
+      const turn = glassTurn;
+      if (glassDone !== turn || theBar.classList.contains('waiting')) break;
+      const hidden = !theBar.classList.contains('n-round') && faint();
+      try { await Aura.glass.frames(glassParts().map(({ id, x, y, width, height }) => ({ id, x, y, width, height, fixed:true, hidden }))); }
+      catch { if (turn === glassTurn) { canRide = false; updateGlass(); } break; }   /* can't be moved: wait for the bar to rest instead */
+      if (turn !== glassTurn) continue;
       if (!hidden) theBar.classList.add('n-round');
-      if (moving) await new Promise(requestAnimationFrame);
+      if (rising()) { await new Promise(requestAnimationFrame); glassAgain = true; }
     }
-  } catch { if (turn === glassTurn) { canRide = false; updateGlass(); } }   /* can't be moved: wait for the bar to rest instead */
+  } finally { glassBusy = false; }
 }
 function updateGlass(grew) {
   if (!glassReady) return;
@@ -884,7 +963,7 @@ async function startGlass() {
     else if (wasHid && !hid) moveGlass();
   });
   for (const el of [theBar, app, typing, $('popup'), document.documentElement].filter(Boolean)) watch.observe(el, { attributes:true, attributeFilter:['class'] });
-  addEventListener('resize', () => { if (glassDone !== glassTurn || !(rising() || growing())) updateGlass(); });   /* the closing keyboard must not restart it */
+  addEventListener('resize', () => { if (glassDone !== glassTurn || !(rising() || springing)) updateGlass(); });   /* the closing keyboard must not restart it */
   document.addEventListener('visibilitychange', updateGlass);
   updateGlass();
 }
