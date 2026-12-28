@@ -468,19 +468,27 @@ let arrived = 0;
 function watchRaw() {
   Aura.on('bluetooth.notification', ({ value:v }) => {
     heard.push([...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].map(b => b > 32 && b < 127 ? String.fromCharCode(b) : '[' + b + ']').join(''));
-    $('answers').textContent = ++arrived + ': ' + heard.slice(-4).join('  ');
+    $('answers').textContent = ++arrived + ': ' + heard.slice(-8).join('  ');
   });
 }
-/* Turns the PeekSmith's press, click and release messages into a press, a double press or a hold */
+/* Turns the button going down and up into a press, a double press or a hold. After a short press it waits half a second for the button to go down again */
 function watchButtons(p) {
-  const buttons = {};
+  const buttons = {}, HOLD = 600, AGAIN = 500;
   let count = 0;
   const pressed = (e, kind) => { $('pressed').textContent = (BUTTONS[e.position] || e.position) + ', ' + kind + ' (' + ++count + ')'; };
-  const of = e => buttons[e.button] = buttons[e.button] || { clicks:0, open:false };
-  p.on('press', e => { of(e).open = true; });
-  p.on('click', e => { const b = of(e); b.open = false; b.clicks++; clearTimeout(b.timer); b.timer = setTimeout(() => { pressed(e, b.clicks > 1 ? 'double press' : 'press'); b.clicks = 0; }, 400); });
-  p.on('longpress', e => { of(e).open = false; pressed(e, 'hold'); });
-  p.on('release', e => { const b = of(e); if (b.open) { b.open = false; pressed(e, 'hold'); } });
+  const of = e => buttons[e.button] = buttons[e.button] || { shorts:0, down:0 };
+  const finish = (e, b) => { clearTimeout(b.timer); if (b.shorts) pressed(e, b.shorts > 1 ? 'double press' : 'press'); b.shorts = 0; };
+  p.on('press', e => { const b = of(e); clearTimeout(b.timer); b.down = performance.now(); });
+  p.on('release', e => {
+    const b = of(e);
+    if (!b.down) return;
+    const long = performance.now() - b.down >= HOLD;
+    b.down = 0;
+    if (long) { finish(e, b); pressed(e, 'hold'); }
+    else if (++b.shorts > 1) finish(e, b);
+    else b.timer = setTimeout(() => finish(e, b), AGAIN);
+  });
+  p.on('disconnect', () => { for (const k in buttons) { clearTimeout(buttons[k].timer); delete buttons[k]; } });
 }
 const ACTIONS = {
   long: async () => { await showText('Your card was the queen of hearts and you picked it at the start'); return 'It should show the whole sentence without cutting words in half.'; },
