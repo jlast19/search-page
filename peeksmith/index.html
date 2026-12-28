@@ -47,6 +47,8 @@
 </div>
 
 <button class="wide" disabled data-do="long">Try a long sentence</button>
+<button class="wide" disabled data-do="check">Check the side button</button>
+<div class="card" style="margin-top:8px"><div class="row"><span>Side button</span><b id="found" style="font-size:14px;overflow-wrap:anywhere">Not checked yet</b></div></div>
 
 <script>
 /*!
@@ -416,9 +418,9 @@ const showText = text => ps.old ? ps.send(oldText(text)) : ps.text(text);
 const say = text => { $('said').textContent = text; };
 function show() {
   const on = !!(ps && ps.connected);
-  $('connect').disabled = busy || !AuraPeekSmith.isAvailable();
+  $('connect').disabled = busy || !!round || !AuraPeekSmith.isAvailable();
   $('connect').textContent = busy ? 'Looking for the PeekSmith…' : on ? 'Disconnect' : 'Connect to PeekSmith';
-  for (const b of document.querySelectorAll('[data-do]')) b.disabled = !on;
+  for (const b of document.querySelectorAll('[data-do]')) b.disabled = !on || !!round;
 }
 async function readBattery() {
   try { $('battery').textContent = await ps.battery() + '%'; } catch { $('battery').textContent = 'Not given'; }
@@ -427,7 +429,7 @@ function newPeekSmith() {
   const p = new AuraPeekSmith({ lang:'en', timeout:20, autoReconnect:false });
   p.on('status', s => { $('state').textContent = STATES[s.state] || s.state; if (s.name) $('name').textContent = s.name; show(); });
   p.on('connect', () => setTimeout(readBattery, 300));
-  p.on('connect', () => { p.old = isOld(p.info); $('model').textContent = p.old ? 'Older PeekSmith' : 'PeekSmith 3 or similar'; });
+  p.on('connect', () => { p.old = isOld(p.info); $('model').textContent = (/-01/.test(p.name) ? 'PeekSmith 1' : /-02/.test(p.name) ? 'PeekSmith 2' : /-03/.test(p.name) ? 'PeekSmith 3' : 'Unknown') + (p.old ? ', older text' : ''); });
   p.on('disconnect', () => { if (wanted) setTimeout(keepConnected, 500); });
   for (const kind in PRESSES) p.on(kind, e => { $('pressed').textContent = (BUTTONS[e.position] || e.position) + ', ' + PRESSES[kind]; });
   return p;
@@ -455,20 +457,59 @@ async function keepConnected() {
 }
 $('connect').onclick = async () => {
   if (busy) return;
+  if (round) return;
   if (ps && ps.connected) { wanted = false; await ps.disconnect(); $('battery').textContent = '—'; say(''); show(); }
   else { wanted = true; keepConnected(); }
 };
 /* Everything the PeekSmith sends, exactly as it arrives. Unreadable parts are shown as numbers */
-let arrived = 0;
+let arrived = 0, round = null;
+function readable(v) {
+  if (v == null) return 'empty';
+  if (!v.buffer) return typeof v + ' ' + JSON.stringify(v);
+  return [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)].map(b => b > 32 && b < 127 ? String.fromCharCode(b) : '[' + b + ']').join('') || 'empty';
+}
 function watchRaw() {
-  Aura.on('bluetooth.notification', d => {
-    if (!ps || d.id !== ps.id) return;
-    const v = d.value, all = [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)];
-    heard.push(all.map(b => b > 32 && b < 127 ? String.fromCharCode(b) : '[' + b + ']').join(''));
-    $('answers').textContent = ++arrived + ': ' + heard.slice(-4).join('  ');
-  });
+  const note = text => { heard.push(text); $('answers').textContent = ++arrived + ': ' + heard.slice(-4).join('  '); if (round) round.push(text); };
+  Aura.on('bluetooth.notification', d => note((ps && d.id === ps.id ? '' : '(other id) ') + readable(d.value)));
+  Aura.on('bluetooth.disconnected', () => { if (round) round.push('disconnected'); });
+}
+/* Tries four ways of hearing the side button. Each one gives time to press it */
+const quick = (job, ms) => Promise.race([job, wait(ms).then(() => { throw new Error('no reply'); })]);
+const ROUNDS = [
+  async () => { const { SERVICE:s, MAIN_CHARACTERISTIC:c } = AuraPeekSmith; try { await quick(Aura.bluetooth.stopNotifications(ps.id, s, c), 2000); } catch {} await wait(300); await quick(Aura.bluetooth.startNotifications(ps.id, s, c), 3000); },   /* start listening again, now that it's had time to settle */
+  async () => { await ps.send('/T5'); await ps.send('/?b'); await ps.send('/?v'); },   /* what the example page for older models sends first */
+  async () => { await ps.send('/Sb'); },                                             /* asks some of their other devices to report buttons */
+  async on => {                                                                      /* look at the value directly instead of waiting to be told */
+    let last = null;
+    while (on()) {
+      let now; try { now = readable(await quick(Aura.bluetooth.read(ps.id, AuraPeekSmith.SERVICE, AuraPeekSmith.MAIN_CHARACTERISTIC), 1500)); } catch (e) { now = 'error ' + (e && e.message || e); }
+      if (now !== last && round) round.push('read ' + now);
+      last = now; await wait(150);
+    }
+  },
+];
+async function checkButton() {
+  const results = [];
+  $('found').textContent = 'Checking…';
+  for (let i = 0; i < ROUNDS.length; i++) {
+    const mine = round = [], end = Date.now() + 8000;
+    try {
+      await showText('PRESS ' + (i + 1));
+      say('Round ' + (i + 1) + ' of 4: press the side button a few times now.');
+      const job = ROUNDS[i](() => Date.now() < end);
+      await job;
+    } catch (e) { mine.push('error ' + (e && e.message || e)); }
+    await wait(Math.max(0, end - Date.now()));
+    round = null;
+    results.push((i + 1) + ': ' + (mine.slice(0, 6).join('  ').slice(0, 160) || 'nothing'));
+    $('found').innerText = results.join('\n');
+    for (let n = 0; n < 20 && !ps.connected; n++) await wait(500);
+  }
+  if (ps.connected) await showText('Done');
+  return 'Done. Send a screenshot of this page.';
 }
 const ACTIONS = {
+  check: async () => { for (const b of document.querySelectorAll('button')) b.disabled = true; try { return await checkButton(); } finally { round = null; show(); } },
   long: async () => { await showText('Your card was the queen of hearts and you picked it at the start'); return 'It should show the whole sentence without cutting words in half.'; },
   text: async () => { await showText($('text').value); return 'Sent: ' + $('text').value; },
   clear: async () => { await (ps.old ? showText('') : ps.clear()); return 'The PeekSmith\'s screen should be empty.'; },
