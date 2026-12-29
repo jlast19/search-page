@@ -258,7 +258,9 @@ $('title').addEventListener('pointerup', e => { if (heldSince && e.timeStamp - h
 $('title').addEventListener('pointercancel', () => { heldSince = 0; });
 
 fitScreen();
-let wall = null; try { wall = localStorage.getItem('wallpaper'); } catch {}
+/* With automatic wallpapers in the App Clip, every opening starts fresh: the last wallpaper isn't kept */
+const fresh = !!window.Aura && options.get('auto') === '1' && !!options.get('code');
+let wall = null; try { if (fresh) localStorage.removeItem('wallpaper'); wall = localStorage.getItem('wallpaper'); } catch {}
 if (wall) showWall(wall).catch(() => { $('setup').hidden = false; }); else $('setup').hidden = false;
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) reset(); });
@@ -299,11 +301,19 @@ function watch(trip, since) {
   const source = auto.source = new EventSource(`${RELAY}${trip.code}/sse?since=${since}`);
   source.onmessage = e => {
     let file = null; try { file = JSON.parse(e.data).attachment; } catch {}
-    if (!file || !String(file.url).startsWith(RELAY + 'file/')) return;
+    if (!file || !String(file.url).startsWith(RELAY + 'file/') || isUsed(file.url)) return;
     if (file.name === 'full.jpg' || file.name === 'clean.jpg') auto.got[file.name] = file.url;
     if (auto.got['clean.jpg']) { stopListening(); collect(trip); }
   };
 }
+/* Each picture is used once. It counts as used 5 seconds after it shows, or at the first number typed:
+   coming back through a link can load the page twice in a row, and both times need the picture */
+const isUsed = url => (recall('used') || []).includes(url);
+function markUsed() {
+  if (!auto.shown) return;
+  store('used', [...(recall('used') || []), ...auto.shown].slice(-30)); auto.shown = null;
+}
+document.addEventListener('pointerdown', e => { if (e.target.closest('.key')) markUsed(); }, true);
 async function collect(trip) {
   if (auto.working) return;
   stopListening(); auto.working = true; $('pop').hidden = true;
@@ -313,6 +323,7 @@ async function collect(trip) {
     let full = null; if (auto.got['full.jpg']) try { full = await get('full.jpg'); } catch {}
     const blob = await new Promise(done => combine(full, clean).toBlob(done, 'image/jpeg', .95));
     await useWall(blob);
+    if (fresh) { store('wallpaper', null); auto.shown = Object.values(auto.got); setTimeout(markUsed, 5000); }
     if ((waitingFor() || {}).code === trip.code) store('trip', null);
     store('tripDone', Date.now());
   } catch { complain('Couldn\'t load it. Try again'); store('trip', null); }
@@ -389,7 +400,7 @@ async function useRecent() {
     const got = {};
     for (const line of (await r.text()).split('\n')) {
       let f = null; try { f = JSON.parse(line).attachment; } catch {}
-      if (f && String(f.url).startsWith(RELAY + 'file/') && (f.name === 'full.jpg' || f.name === 'clean.jpg')) got[f.name] = f.url;
+      if (f && String(f.url).startsWith(RELAY + 'file/') && !isUsed(f.url) && (f.name === 'full.jpg' || f.name === 'clean.jpg')) got[f.name] = f.url;
     }
     if (!got['clean.jpg'] || auto.working || waitingFor()) return false;
     auto.got = got; store('added', true); await collect({ code: fixedCode });
@@ -408,7 +419,7 @@ function startAuto() {
   auto.on = true;
   if (isAdding()) added();   /* the App Clip was reloaded while adding the shortcut */
   else if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
-  else if (Date.now() - (recall('tripDone') || 0) > SETTLE) lookForRecent().then(found => { if (!found && !auto.source && !auto.working) popUp(); });   /* not again right after a trip */
+  else if (fixedCode || Date.now() - (recall('tripDone') || 0) > SETTLE) lookForRecent().then(found => { if (!found && !auto.source && !auto.working) popUp(); });   /* not again right after a trip */
 }
 document.addEventListener('visibilitychange', () => { if (!auto.on) return; if (document.hidden) { stopListening(); leftToAdd = isAdding(); } else cameBack(); });
 addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = leftToAdd || isAdding(); cameBack(); } });
