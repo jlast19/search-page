@@ -6,17 +6,19 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Passcode">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Passcode</title>
 <style>
   /* One unit = 1pt on a 390 x 844 iPhone. It grows and shrinks to fit other phones */
-  :root { color-scheme:dark; --u:min(100vw / 390, 100vh / 844); }
+  :root { color-scheme:dark; --w:100vw; --h:100vh; --up:0px; --u:min(var(--w) / 390, var(--h) / 844); }   /* the script sets the exact size */
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { height:100%; margin:0; overflow:hidden; background:#000; }
-  body { position:fixed; inset:0; color:#fff; font-family:-apple-system,"SF Pro Text","Segoe UI",sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
-  #wall, #dark { position:absolute; inset:0; width:100%; height:100%; }
+  html, body { height:100%; margin:0; overflow:hidden; overscroll-behavior:none; background:#000; }
+  body { position:relative; color:#fff; font-family:-apple-system,"SF Pro Text","Segoe UI",sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
+  #wall, #dark { position:absolute; left:0; top:calc(-1 * var(--up)); width:var(--w); height:var(--h); }
   #dark { background:rgba(6,6,6,.36); }   /* measured from the real passcode screen */
-  #screen { position:absolute; left:50%; top:50%; width:calc(390 * var(--u)); height:calc(844 * var(--u)); transform:translate(-50%,-50%); transition:opacity .25s, transform .35s cubic-bezier(.4,0,.2,1); }
+  #screen { position:absolute; left:calc(var(--w) / 2); top:calc(var(--h) / 2 - var(--up)); width:calc(390 * var(--u)); height:calc(844 * var(--u)); transform:translate(-50%,-50%); transition:opacity .25s, transform .35s cubic-bezier(.4,0,.2,1); }
   #screen.open { opacity:0; transform:translate(-50%,-58%); }
   #glass, #words { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   #words text { fill:#fff; text-anchor:middle; }
@@ -43,6 +45,7 @@
   <button class="side" id="cancel" aria-label="Cancel"></button>
   <button id="setup" hidden>Choose wallpaper</button>
 </div>
+<div id="inset" style="position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)"></div>
 <input id="file" type="file" accept="image/*">
 
 <script>
@@ -93,8 +96,22 @@ const BEND = [[0, 0], [.587, .587], [.609, .598], [.652, .63], [.696, .644], [.7
 const SHINE = [[.87, 0], [.913, 10], [.935, 14], [.957, 24], [.967, 48], [.978, 78], [.989, 60], [1.01, 0]];
 const read = (table, v) => { for (let i = 1; i < table.length; i++) if (v <= table[i][0]) { const [a, b] = table[i - 1], [c, d] = table[i]; return b + (d - b) * Math.max(0, v - a) / (c - a); } return table[table.length - 1][1]; };
 let picture = null;
+/* ---- Full screen. Opened from the Home Screen, iPhones report a shorter screen than there is, so use the real height.
+   If the page starts below the clock instead of behind it, everything moves up by that much so it still lines up with the real one ---- */
+const view = { w: 0, h: 0 };
+function fitScreen() {
+  const inset = parseFloat(getComputedStyle($('inset')).paddingTop) || 0, phone = innerWidth < 600 && innerHeight > innerWidth && matchMedia('(pointer:coarse)').matches;
+  const missing = phone ? screen.height - innerHeight : 0, installed = phone && navigator.standalone === true;
+  const below = phone && inset === 0 && missing > 0 && missing <= 70;
+  const full = installed && inset > 0;
+  const w = innerWidth, h = full || below ? screen.height : innerHeight;
+  const style = document.documentElement.style;
+  style.setProperty('--w', w + 'px'); style.setProperty('--h', h + 'px'); style.setProperty('--up', (below ? missing : 0) + 'px');
+  for (const n of [document.documentElement, document.body]) { n.style.height = full ? h + 'px' : ''; n.style.overflow = full ? 'visible' : ''; }
+  if (w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
+}
 function paint() {
-  const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(innerWidth * scale), H = Math.round(innerHeight * scale);
+  const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
   if (!W || !H) return;
   const wall = $('wall'), g = wall.getContext('2d', { willReadFrequently: true });
   wall.width = W; wall.height = H;
@@ -131,8 +148,9 @@ function paint() {
     out.putImageData(tile, x0, y0);
   }
 }
-let painting = 0;
-addEventListener('resize', () => { cancelAnimationFrame(painting); painting = requestAnimationFrame(paint); });
+for (const ev of ['resize', 'pageshow']) addEventListener(ev, fitScreen);
+for (const ms of [300, 1000, 2500]) setTimeout(fitScreen, ms);   /* iPhones can settle on a size late without saying so */
+addEventListener('scroll', () => { if (scrollY) scrollTo(0, 0); });
 
 /* ---- Keypad. It only counts taps: which numbers were pressed is never kept, saved or sent ---- */
 var count = 0, busy = false, canClose = false;
@@ -194,7 +212,7 @@ $('title').addEventListener('pointerdown', e => { heldSince = e.timeStamp; });
 $('title').addEventListener('pointerup', e => { if (heldSince && e.timeStamp - heldSince >= 1000) $('file').click(); heldSince = 0; });
 $('title').addEventListener('pointercancel', () => { heldSince = 0; });
 
-draw(); paint();
+draw(); fitScreen();
 let wall = null; try { wall = localStorage.getItem('wallpaper'); } catch {}
 if (wall) showWall(wall).catch(() => { $('setup').hidden = false; }); else $('setup').hidden = false;
 addEventListener('contextmenu', e => e.preventDefault());
