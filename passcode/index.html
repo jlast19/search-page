@@ -392,11 +392,13 @@ function cameBack() {
   else if (waitingFor()) listen();
   else if (!$('pop').hidden) lookForRecent();
 }
-/* Reopened from a link, the App Clip can forget it was waiting. With a fixed code the page can still look for a picture sent in the last 3 minutes */
+/* Reopened from a link, the App Clip can forget it was waiting. With a fixed code the page can still look for a picture sent a moment ago.
+   Kept short: deleting the App Clip also wipes the list of used pictures, and the next run must not find the last one */
+const RECENT = '30s';
 async function useRecent() {
   if (!fixedCode || auto.working) return false;
   try {
-    const r = await fetch(`${RELAY}${fixedCode}/json?poll=1&since=3m`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const r = await fetch(`${RELAY}${fixedCode}/json?poll=1&since=${RECENT}`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     const got = {};
     for (const line of (await r.text()).split('\n')) {
       let f = null; try { f = JSON.parse(line).attachment; } catch {}
@@ -410,7 +412,7 @@ async function useRecent() {
 /* A picture sent a moment ago can take a second or two to be listed, so look again a few times. Also keep listening for as long as the pop up is open */
 async function lookForRecent() {
   if (await useRecent()) return true;
-  if (fixedCode) setTimeout(() => { if (!$('pop').hidden && !document.hidden && !auto.source && !auto.working) { auto.got = {}; watch({ code: fixedCode }, '3m'); } }, 0);
+  if (fixedCode) setTimeout(() => { if (!$('pop').hidden && !document.hidden && !auto.source && !auto.working) { auto.got = {}; watch({ code: fixedCode }, RECENT); } }, 0);
   if (fixedCode) [1500, 3500, 7000].forEach(t => setTimeout(() => { if (!$('pop').hidden && !document.hidden) useRecent(); }, t));
   return false;
 }
