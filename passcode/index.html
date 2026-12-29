@@ -243,7 +243,7 @@ async function useWall(file) {
   URL.revokeObjectURL(url);
 }
 $('file').onchange = () => { const f = $('file').files[0]; $('file').value = ''; if (f) useWall(f); };
-$('setup').onclick = () => $('file').click();
+$('setup').onclick = () => { if (auto.on) launch(); else $('file').click(); };
 let heldSince = 0;
 $('title').addEventListener('pointerdown', e => { heldSince = e.timeStamp; });
 $('title').addEventListener('pointerup', e => { if (heldSince && e.timeStamp - heldSince >= 1000) $('file').click(); heldSince = 0; });
@@ -255,6 +255,82 @@ if (wall) showWall(wall).catch(() => { $('setup').hidden = false; }); else $('se
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) reset(); });
 
+/* ---- Automatic wallpaper. Only with ?auto=1 in the address, and only in the App Clip.
+   When the page loads it opens the Shortcuts app and runs the shortcut called "Passcode" (or ?shortcut=Name), handing it a new secret code.
+   The shortcut sends two pictures to ntfy.sh under that code: full.jpg (the wallpaper) and clean.jpg (the clock removed by GPT).
+   They are deleted there after 3 hours. When you come back, the page picks them up ---- */
+const RELAY = 'https://ntfy.sh/', WAIT = 5 * 60e3, SETTLE = 90e3;
+const auto = { on: false, name: options.get('shortcut') || 'Passcode', source: null, got: {}, timer: 0, working: false };
+const recall = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const store = (key, v) => { try { v === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)); } catch {} };
+const waitingFor = () => { const p = recall('trip'); return p && p.code && Date.now() - p.at < WAIT ? p : null; };
+function newCode() { return 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+function launch() {
+  stopListening();
+  const trip = { code: newCode(), at: Date.now() };
+  store('trip', trip); auto.got = {};
+  complain('Get wallpaper');   /* stays as a button in case the Shortcuts app doesn't open by itself */
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${trip.code}`;
+  setTimeout(() => listen(true), 1500);   /* in case the phone never tells the page it was away */
+}
+function stopListening() { if (auto.source) auto.source.close(); auto.source = null; clearTimeout(auto.timer); }
+function listen(quiet) {
+  stopListening();
+  const trip = waitingFor();
+  if (!trip || document.hidden || auto.working) return;
+  if (quiet !== true) complain('Getting wallpaper…');
+  const source = auto.source = new EventSource(`${RELAY}${trip.code}/sse?since=all`);   /* also replays what was sent while the page was away */
+  source.onmessage = e => {
+    let file = null; try { file = JSON.parse(e.data).attachment; } catch {}
+    if (!file || !String(file.url).startsWith(RELAY + 'file/')) return;
+    if (file.name === 'full.jpg' || file.name === 'clean.jpg') auto.got[file.name] = file.url;
+    if (auto.got['clean.jpg']) { stopListening(); collect(trip); }
+  };
+  auto.timer = setTimeout(() => { stopListening(); store('trip', null); complain('No wallpaper came. Try again'); }, trip.at + WAIT - Date.now());
+}
+async function collect(trip) {
+  auto.working = true;
+  try {
+    const get = async name => { const r = await fetch(auto.got[name]); if (!r.ok) throw Error(r.status); return createImageBitmap(await r.blob()); };
+    const clean = await get('clean.jpg');
+    let full = null; if (auto.got['full.jpg']) try { full = await get('full.jpg'); } catch {}
+    const blob = await new Promise(done => combine(full, clean).toBlob(done, 'image/jpeg', .95));
+    await useWall(blob);
+    if ((waitingFor() || {}).code === trip.code) store('trip', null);
+    store('tripDone', Date.now());
+  } catch { complain('Couldn\'t load it. Try again'); store('trip', null); }
+  auto.working = false;
+}
+/* GPT redraws the whole picture, so only its clock area is used, blended into the original */
+const CLOCK = { x: .165, y: .118, w: .67, h: .166 };   /* parts of the screen, a little larger than the 9:41 */
+function combine(full, clean) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  if (!full || Math.abs(full.width / full.height / (clean.width / clean.height) - 1) > .04) { c.width = clean.width; c.height = clean.height; g.drawImage(clean, 0, 0); return c; }
+  const W = c.width = full.width, H = c.height = full.height, x = Math.round(CLOCK.x * W), y = Math.round(CLOCK.y * H), w = Math.round(CLOCK.w * W), h = Math.round(CLOCK.h * H), soft = Math.round(.035 * W);
+  g.drawImage(full, 0, 0);
+  const patch = document.createElement('canvas'), p = patch.getContext('2d', { willReadFrequently: true });
+  patch.width = w; patch.height = h; p.imageSmoothingQuality = 'high';
+  p.drawImage(clean, -x, -y, W, H);
+  const a = g.getImageData(x, y, w, h).data, img = p.getImageData(0, 0, w, h), b = img.data;
+  const edge = (i, j) => Math.min(i, j, w - 1 - i, h - 1 - j), shift = [0, 0, 0]; let n = 0;
+  for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) if (edge(i, j) < soft) { const k = (j * w + i) * 4; for (let z = 0; z < 3; z++) shift[z] += a[k + z] - b[k + z]; n++; }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {   /* match the colors along the edge, and fade the edge out */
+    const k = (j * w + i) * 4, t = Math.min(1, edge(i, j) / soft);
+    for (let z = 0; z < 3; z++) b[k + z] += shift[z] / n;
+    b[k + 3] = 255 * t * t * (3 - 2 * t);
+  }
+  p.putImageData(img, 0, 0); g.drawImage(patch, x, y);
+  return c;
+}
+function startAuto() {
+  if (options.get('auto') !== '1') return;
+  auto.on = true;
+  if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
+  else if (Date.now() - (recall('tripDone') || 0) > SETTLE) launch();   /* don't go around again right after a trip */
+}
+document.addEventListener('visibilitychange', () => { if (!auto.on) return; if (document.hidden) stopListening(); else listen(); });
+addEventListener('pageshow', e => { if (auto.on && e.persisted) listen(); });
+
 /* ---- App Clip: check it can close, keep it upright, and let one swipe up leave it ---- */
 (async () => {
   if (!window.Aura) return;
@@ -263,6 +339,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !b
   canClose = !!caps.quit;
   try { await Aura.orientation.lock('portrait'); } catch {}
   try { await Aura.systemGestures.defer(['top', 'left', 'right']); } catch {}
+  startAuto();
 })();
 </script>
 </body>
