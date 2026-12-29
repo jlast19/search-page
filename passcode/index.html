@@ -53,16 +53,16 @@ const options = new URLSearchParams(location.search);
 const DIGITS = options.get('digits') === '4' ? 4 : 6;   /* add ?digits=4 to the address for a 4-digit passcode */
 
 /* ---- Sizes. 390 x 844 was measured on a screenshot of the real screen. The others are Apple's own numbers (iOS 26.1), in points:
-   [button width, column spacing, row spacing, top of the first button, last row to Emergency, bottom of the lock symbol] ---- */
+   [button width, column spacing, row spacing, top of the first button, last row to Emergency, where the space for the words starts]: the words and circles are centered between that and the first button ---- */
 const MODELS = {
-  '393x852': [77, 102, 96, 293.67, 165, 73.1],      /* 14 Pro, 15, 15 Pro, 16 */
+  '393x852': [77, 102, 96, 293.67, 165, 81.2],      /* 14 Pro, 15, 15 Pro, 16 */
   '402x874': [77, 102, 96, 302.67, 165, 86],        /* 16 Pro, 17, 17 Pro */
-  '420x912': [85, 109, 105, 329, 162, 86.5],        /* Air */
-  '428x926': [88, 112, 108, 327, 162, 75.1],        /* 12 and 13 Pro Max, 14 Plus */
-  '430x932': [88, 112, 108, 327, 162, 75.1],        /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+  '420x912': [85, 109, 105, 329, 162, 86],        /* Air */
+  '428x926': [88, 112, 108, 327, 162, 84],        /* 12 and 13 Pro Max, 14 Plus */
+  '430x932': [88, 112, 108, 327, 162, 86],        /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
   '440x956': [88, 112, 108, 339, 162, 87.3],        /* 16 and 17 Pro Max */
-  '414x896': [85, 115, 100, 329, 164.67, 74.1],     /* XR, XS Max, 11, 11 Pro Max */
-  '375x812': [75, 103, 91, 297, 143, 69.1],         /* 12 and 13 mini */
+  '414x896': [85, 115, 100, 329, 164.67, 83],     /* XR, XS Max, 11, 11 Pro Max */
+  '375x812': [75, 103, 91, 297, 143, 77.2],         /* 12 and 13 mini */
   '375x667': [75, 103, 90, 227, 100, null],         /* SE: the words sit a fixed distance above the buttons */
 };
 let L = null;   /* the layout in use */
@@ -71,7 +71,7 @@ function layout(size) {
   if (!m) return { size: '390x844', W: 390, H: 844, r: 38.8, cols: [93.3, 194.8, 296.5], rows: [332.2, 427.8, 523.4, 619.2], dots: 216.5, side: 785 };
   const [W, H] = size.split('x').map(Number), [key, across, down, top, below, lock] = m, first = top + key / 2;
   return { size, W, H, r: key / 2 + .3, cols: [-1, 0, 1].map(i => W / 2 + i * across), rows: [0, 1, 2, 3].map(i => first + i * down),
-    dots: lock === null ? top - 59.5 : (lock + top) / 2 + 33.1, side: first + 3 * down + below };
+    dots: lock === null ? top - 59.5 : (lock + top) / 2 + 29.6, side: first + 3 * down + below };
 }
 /* letters under each number, and how wide they are */
 const LETTERS = { 2:['ABC', 24], 3:['DEF', 21.1], 4:['GHI', 20.3], 5:['JKL', 21.5], 6:['MNO', 25.7], 7:['PQRS', 30.8], 8:['TUV', 22.4], 9:['WXYZ', 33.8] };
