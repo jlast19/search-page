@@ -31,6 +31,13 @@
   .faded { opacity:.4; }
   /* Only shown until a wallpaper has been picked */
   #setup { top:calc((var(--dots) - 142.5) * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
+  /* Pop up with the start button (only with ?auto=1) */
+  #pop { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.35); }
+  #pop[hidden], #pop [hidden] { display:none; }
+  #pop > div { width:calc(290 * var(--u)); padding:calc(20 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u)); border-radius:calc(30 * var(--u)); background:rgba(44,44,48,.96); text-align:center; font-size:calc(17 * var(--u)); }
+  #pop b { display:block; font-weight:600; } #pop p { margin:calc(6 * var(--u)) 0 calc(18 * var(--u)); font-size:calc(15 * var(--u)); line-height:1.35; opacity:.75; }
+  #pop button { position:static; display:block; width:100%; height:calc(48 * var(--u)); border-radius:99px; font-weight:600; }
+  #pop #main { background:#0a84ff; } #pop #other { margin-top:calc(8 * var(--u)); background:rgba(255,255,255,.13); }
   #setup[hidden], #file { display:none; }
 </style>
 </head>
@@ -44,6 +51,7 @@
   <button class="side" id="cancel" aria-label="Cancel"></button>
   <button id="setup" hidden>Choose wallpaper</button>
 </div>
+<div id="pop" role="dialog" aria-labelledby="popTitle" hidden><div><b id="popTitle"></b><p id="popText"></p><button id="main"></button><button id="other"></button></div></div>
 <div id="inset" style="position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)"></div>
 <input id="file" type="file" accept="image/*">
 
@@ -256,7 +264,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) reset(); });
 
 /* ---- Automatic wallpaper. Only with ?auto=1 in the address, and only in the App Clip.
-   When the page loads it opens the Shortcuts app and runs the shortcut called "Passcode" (or ?shortcut=Name), handing it a new secret code.
+   When the page loads, a pop up offers one button. It opens the Shortcuts app and runs the shortcut called "Passcode" (or ?shortcut=Name), handing it a new secret code.
    The shortcut sends two pictures to ntfy.sh under that code: full.jpg (the wallpaper) and clean.jpg (the clock removed by GPT).
    They are deleted there after 3 hours. When you come back, the page picks them up ---- */
 const RELAY = 'https://ntfy.sh/', WAIT = 5 * 60e3, SETTLE = 90e3;
@@ -322,14 +330,36 @@ function combine(full, clean) {
   p.putImageData(img, 0, 0); g.drawImage(patch, x, y);
   return c;
 }
+/* ---- The pop up. &add=<iCloud shortcut link or its id> in the address turns on the Add button.
+   The link is not written in this file, because this file is public ---- */
+const addId = ((options.get('add') || '').match(/[0-9a-f]{32}/i) || [''])[0];
+const ADDING = 5 * 60e3;
+let leftToAdd = false;
+function popUp() {
+  const first = addId && !recall('added');
+  $('popTitle').textContent = first ? 'Add the shortcut' : 'Get wallpaper';
+  $('popText').textContent = first ? 'You only do this once on each phone. Then come back here.' : 'This opens Shortcuts and gets the current wallpaper.';
+  $('main').textContent = first ? 'Add Shortcut' : 'Start'; $('main').onclick = first ? addShortcut : start;
+  $('other').textContent = first ? 'I already have it' : 'Add Shortcut'; $('other').onclick = first ? start : addShortcut;
+  $('other').hidden = !addId;
+  $('setup').hidden = true; $('pop').hidden = false;
+}
+function start() { $('pop').hidden = true; store('adding', null); store('added', true); launch(); }
+function addShortcut() { leftToAdd = false; store('adding', Date.now()); location.href = 'https://www.icloud.com/shortcuts/' + addId; }
+const isAdding = () => Date.now() - (recall('adding') || 0) < ADDING;
+function cameBack() {
+  if (isAdding()) { if (leftToAdd) { leftToAdd = false; start(); } }   /* back from adding it: start right away */
+  else listen();
+}
 function startAuto() {
   if (options.get('auto') !== '1') return;
   auto.on = true;
-  if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
-  else if (Date.now() - (recall('tripDone') || 0) > SETTLE) launch();   /* don't go around again right after a trip */
+  if (isAdding()) start();   /* the App Clip was reloaded while adding the shortcut */
+  else if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
+  else if (Date.now() - (recall('tripDone') || 0) > SETTLE) popUp();   /* not again right after a trip */
 }
-document.addEventListener('visibilitychange', () => { if (!auto.on) return; if (document.hidden) stopListening(); else listen(); });
-addEventListener('pageshow', e => { if (auto.on && e.persisted) listen(); });
+document.addEventListener('visibilitychange', () => { if (!auto.on) return; if (document.hidden) { stopListening(); leftToAdd = isAdding(); } else cameBack(); });
+addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = leftToAdd || isAdding(); cameBack(); } });
 
 /* ---- App Clip: check it can close, keep it upright, and let one swipe up leave it ---- */
 (async () => {
