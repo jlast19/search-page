@@ -267,12 +267,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !b
    When the page loads, a pop up offers one button. It opens the Shortcuts app and runs the shortcut called "Passcode" (or ?shortcut=Name), handing it a new secret code.
    The shortcut sends two pictures to ntfy.sh under that code: full.jpg (the wallpaper) and clean.jpg (the clock removed by GPT).
    They are deleted there after 3 hours. When you come back, the page picks them up ---- */
-const RELAY = 'https://ntfy.sh/', WAIT = 5 * 60e3, SETTLE = 90e3;
+const RELAY = 'https://ntfy.sh/', WAIT = 10 * 60e3, SETTLE = 90e3;
 const auto = { on: false, name: options.get('shortcut') || 'Passcode', source: null, got: {}, timer: 0, working: false };
 const recall = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, v) => { try { v === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)); } catch {} };
 const waitingFor = () => { const p = recall('trip'); return p && p.code && Date.now() - p.at < WAIT ? p : null; };
-function newCode() { return 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+/* &code=... in the address: the same code is already written in the shortcut. Without it, a new code is made each time */
+const fixedCode = ((options.get('code') || '').match(/^[\w-]{16,64}$/) || [''])[0];
+function newCode() { return fixedCode || 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); }
 function launch() {
   stopListening();
   const trip = { code: newCode(), at: Date.now() };
@@ -287,7 +289,7 @@ function listen(quiet) {
   const trip = waitingFor();
   if (!trip || document.hidden || auto.working) return;
   if (quiet !== true) complain('Getting wallpaper…');
-  const source = auto.source = new EventSource(`${RELAY}${trip.code}/sse?since=all`);   /* also replays what was sent while the page was away */
+  const source = auto.source = new EventSource(`${RELAY}${trip.code}/sse?since=${fixedCode ? Math.floor(trip.at / 1000) - 2 : 'all'}`);   /* also replays what was sent while the page was away */
   source.onmessage = e => {
     let file = null; try { file = JSON.parse(e.data).attachment; } catch {}
     if (!file || !String(file.url).startsWith(RELAY + 'file/')) return;
@@ -297,7 +299,7 @@ function listen(quiet) {
   auto.timer = setTimeout(() => { stopListening(); store('trip', null); complain('No wallpaper came. Try again'); }, trip.at + WAIT - Date.now());
 }
 async function collect(trip) {
-  auto.working = true;
+  auto.working = true; $('pop').hidden = true;
   try {
     const get = async name => { const r = await fetch(auto.got[name]); if (!r.ok) throw Error(r.status); return createImageBitmap(await r.blob()); };
     const clean = await get('clean.jpg');
@@ -333,28 +335,48 @@ function combine(full, clean) {
 /* ---- The pop up. &add=<iCloud shortcut link or its id> in the address turns on the Add button.
    The link is not written in this file, because this file is public ---- */
 const addId = ((options.get('add') || '').match(/[0-9a-f]{32}/i) || [''])[0];
-const ADDING = 5 * 60e3;
+const ADDING = 10 * 60e3;
 let leftToAdd = false;
-function popUp() {
+function popUp(note) {
   const first = addId && !recall('added');
   $('popTitle').textContent = first ? 'Add the shortcut' : 'Get wallpaper';
-  $('popText').textContent = first ? 'You only do this once on each phone. Then come back here.' : 'This opens Shortcuts and gets the current wallpaper.';
+  $('popText').textContent = first ? 'Add it, then press play. You only add it once on each phone.' : note || 'This opens Shortcuts and gets the current wallpaper.';
   $('main').textContent = first ? 'Add Shortcut' : 'Start'; $('main').onclick = first ? addShortcut : start;
   $('other').textContent = first ? 'I already have it' : 'Add Shortcut'; $('other').onclick = first ? start : addShortcut;
   $('other').hidden = !addId;
   $('setup').hidden = true; $('pop').hidden = false;
 }
 function start() { $('pop').hidden = true; store('adding', null); store('added', true); launch(); }
-function addShortcut() { leftToAdd = false; store('adding', Date.now()); location.href = 'https://www.icloud.com/shortcuts/' + addId; }
+/* Pressing play in the Shortcuts app gives the shortcut no input, so the code is also copied: the shortcut takes it from the clipboard */
+function copy(text) {
+  const t = document.createElement('textarea'); t.value = text; t.readOnly = true;
+  t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px;user-select:text;-webkit-user-select:text';
+  document.body.append(t); t.select(); t.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  t.remove();
+  if (!ok) try { navigator.clipboard.writeText(text).catch(() => {}); } catch {}
+}
+function addShortcut() {
+  stopListening(); leftToAdd = false; auto.got = {};
+  const trip = { code: newCode(), at: Date.now() };
+  store('trip', trip); store('adding', Date.now()); if (!fixedCode) copy(trip.code);
+  location.href = 'https://www.icloud.com/shortcuts/' + addId;
+}
+/* Back from adding it: if play was pressed the picture is on its way. If nothing is there yet, offer Start as well */
+function added() {
+  $('pop').hidden = true; store('adding', null); store('added', true); listen();
+  setTimeout(() => { if (auto.source && !auto.working) popUp('If you pressed play, just wait here. If not, tap Start.'); }, 5000);
+}
+
 const isAdding = () => Date.now() - (recall('adding') || 0) < ADDING;
 function cameBack() {
-  if (isAdding()) { if (leftToAdd) { leftToAdd = false; start(); } }   /* back from adding it: start right away */
+  if (isAdding()) { if (leftToAdd) { leftToAdd = false; added(); } }
   else listen();
 }
 function startAuto() {
   if (options.get('auto') !== '1') return;
   auto.on = true;
-  if (isAdding()) start();   /* the App Clip was reloaded while adding the shortcut */
+  if (isAdding()) added();   /* the App Clip was reloaded while adding the shortcut */
   else if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
   else if (Date.now() - (recall('tripDone') || 0) > SETTLE) popUp();   /* not again right after a trip */
 }
