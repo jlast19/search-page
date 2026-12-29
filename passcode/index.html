@@ -271,7 +271,7 @@ const RELAY = 'https://ntfy.sh/', WAIT = 10 * 60e3, SETTLE = 90e3;
 const auto = { on: false, name: options.get('shortcut') || 'Passcode', source: null, got: {}, timer: 0, working: false };
 const recall = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const store = (key, v) => { try { v === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)); } catch {} };
-const waitingFor = () => { const p = recall('trip'); return p && p.code && Date.now() - p.at < WAIT ? p : null; };
+const waitingFor = () => { const p = recall('trip'); return p && p.code && (Date.now() - p.at < WAIT || (fixedCode && p.at === auto.since)) ? p : null; };   /* no limit while the page stays open */
 /* &code=... in the address: the same code is already written in the shortcut. Without it, a new code is made each time */
 const fixedCode = ((options.get('code') || '').match(/^[\w-]{16,64}$/) || [''])[0];
 function newCode() { return fixedCode || 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -288,18 +288,25 @@ function listen(quiet) {
   stopListening();
   const trip = waitingFor();
   if (!trip || document.hidden || auto.working) return;
+  auto.since = trip.at;
   if (quiet !== true) complain('Getting wallpaper…');
-  const source = auto.source = new EventSource(`${RELAY}${trip.code}/sse?since=${fixedCode ? Math.floor(trip.at / 1000) - 2 : 'all'}`);   /* also replays what was sent while the page was away */
+  watch(trip, fixedCode ? Math.floor(trip.at / 1000) - 2 : 'all');   /* also replays what was sent while the page was away */
+  if (!fixedCode) auto.timer = setTimeout(() => { stopListening(); store('trip', null); complain('No wallpaper came. Try again'); }, trip.at + WAIT - Date.now());
+}
+/* Stays connected until a picture comes. With a fixed code there is no time limit */
+function watch(trip, since) {
+  stopListening();
+  const source = auto.source = new EventSource(`${RELAY}${trip.code}/sse?since=${since}`);
   source.onmessage = e => {
     let file = null; try { file = JSON.parse(e.data).attachment; } catch {}
     if (!file || !String(file.url).startsWith(RELAY + 'file/')) return;
     if (file.name === 'full.jpg' || file.name === 'clean.jpg') auto.got[file.name] = file.url;
     if (auto.got['clean.jpg']) { stopListening(); collect(trip); }
   };
-  auto.timer = setTimeout(() => { stopListening(); store('trip', null); complain('No wallpaper came. Try again'); }, trip.at + WAIT - Date.now());
 }
 async function collect(trip) {
-  auto.working = true; $('pop').hidden = true;
+  if (auto.working) return;
+  stopListening(); auto.working = true; $('pop').hidden = true;
   try {
     const get = async name => { const r = await fetch(auto.got[name]); if (!r.ok) throw Error(r.status); return createImageBitmap(await r.blob()); };
     const clean = await get('clean.jpg');
@@ -371,14 +378,37 @@ function added() {
 const isAdding = () => Date.now() - (recall('adding') || 0) < ADDING;
 function cameBack() {
   if (isAdding()) { if (leftToAdd) { leftToAdd = false; added(); } }
-  else listen();
+  else if (waitingFor()) listen();
+  else if (!$('pop').hidden) lookForRecent();
+}
+/* Reopened from a link, the App Clip can forget it was waiting. With a fixed code the page can still look for a picture sent in the last 3 minutes */
+async function useRecent() {
+  if (!fixedCode || auto.working) return false;
+  try {
+    const r = await fetch(`${RELAY}${fixedCode}/json?poll=1&since=3m`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const got = {};
+    for (const line of (await r.text()).split('\n')) {
+      let f = null; try { f = JSON.parse(line).attachment; } catch {}
+      if (f && String(f.url).startsWith(RELAY + 'file/') && (f.name === 'full.jpg' || f.name === 'clean.jpg')) got[f.name] = f.url;
+    }
+    if (!got['clean.jpg'] || auto.working || waitingFor()) return false;
+    auto.got = got; store('added', true); await collect({ code: fixedCode });
+    return true;
+  } catch { return false; }
+}
+/* A picture sent a moment ago can take a second or two to be listed, so look again a few times. Also keep listening for as long as the pop up is open */
+async function lookForRecent() {
+  if (await useRecent()) return true;
+  if (fixedCode) setTimeout(() => { if (!$('pop').hidden && !document.hidden && !auto.source && !auto.working) { auto.got = {}; watch({ code: fixedCode }, '3m'); } }, 0);
+  if (fixedCode) [1500, 3500, 7000].forEach(t => setTimeout(() => { if (!$('pop').hidden && !document.hidden) useRecent(); }, t));
+  return false;
 }
 function startAuto() {
   if (options.get('auto') !== '1') return;
   auto.on = true;
   if (isAdding()) added();   /* the App Clip was reloaded while adding the shortcut */
   else if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
-  else if (Date.now() - (recall('tripDone') || 0) > SETTLE) popUp();   /* not again right after a trip */
+  else if (Date.now() - (recall('tripDone') || 0) > SETTLE) lookForRecent().then(found => { if (!found && !auto.source && !auto.working) popUp(); });   /* not again right after a trip */
 }
 document.addEventListener('visibilitychange', () => { if (!auto.on) return; if (document.hidden) { stopListening(); leftToAdd = isAdding(); } else cameBack(); });
 addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = leftToAdd || isAdding(); cameBack(); } });
