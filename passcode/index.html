@@ -33,6 +33,7 @@
   /* Only shown until a wallpaper has been picked */
   #setup { top:calc(74 * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
   #setup[hidden], #file { display:none; }
+  #note { position:absolute; left:50%; top:calc(250 * var(--u)); transform:translateX(-50%); padding:calc(8 * var(--u)) calc(16 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(15 * var(--u)); white-space:nowrap; } #note[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -43,6 +44,7 @@
   <div id="title" aria-label="Enter Passcode"></div>
   <button class="side" id="emergency" aria-label="Emergency"></button>
   <button class="side" id="cancel" aria-label="Cancel"></button>
+  <div id="note" role="status" hidden></div>
   <button id="setup" hidden>Choose wallpaper</button>
 </div>
 <div id="inset" style="position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)"></div>
@@ -171,6 +173,31 @@ function hold(el, lights, act) {   /* reacts the moment the finger lands, like t
 }
 hold($('cancel'), [cancelWord, deleteWord], () => { if (count) { count--; draw(); } });
 hold($('emergency'), [emergencyWord], () => {});
+
+/* ---- TEMPORARY test: hold Emergency for a second to try the next way of removing the blur behind the clock ---- */
+const TOPS = [
+  ['1: As it was', async () => { await Aura.statusBar.set(topBefore || { hidden: false, transparent: true }); }],
+  ['2: Clock bar set to clear', async () => { await Aura.statusBar.set({ hidden: false, transparent: true }); }],
+  ['3: Clock bar reset', async () => { await Aura.statusBar.set({ hidden: false, transparent: false }); await wait(400); await Aura.statusBar.set({ hidden: false, transparent: true }); }],
+  ['4: Clock bar hidden', async () => { await Aura.statusBar.set({ hidden: true, transparent: true }); }],
+];
+let topNow = 0, topBefore = null, topTimer = 0, noteTimer = 0, topBusy = false;
+function note(text) { $('note').textContent = text; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 2500); }
+async function nextTop() {
+  if (topBusy) return;
+  if (!window.Aura || !Aura.statusBar) { note('Only works in the App Clip'); return; }
+  topBusy = true;
+  try {
+    if (!topBefore) { const b = await Aura.statusBar.get(); topBefore = { hidden: !!b.hidden, transparent: b.transparent !== false }; }
+    topNow = (topNow + 1) % TOPS.length;
+    await TOPS[topNow][1](); note(TOPS[topNow][0]);
+  } catch (e) { note('Didn\'t work: ' + (e && e.message || e)); }
+  topBusy = false;
+  fitScreen();
+}
+$('emergency').addEventListener('pointerdown', () => { clearTimeout(topTimer); topTimer = setTimeout(nextTop, 1000); });
+for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('emergency').addEventListener(type, () => clearTimeout(topTimer));
+/* ---- end of the temporary test ---- */
 
 /* ---- After the last digit: close the App Clip, which shows the real home screen ---- */
 async function finish() {
