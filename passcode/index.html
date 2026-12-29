@@ -11,29 +11,27 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Passcode</title>
 <style>
-  /* One unit = 1pt on a 390 x 844 iPhone. It grows and shrinks to fit other phones */
-  :root { color-scheme:dark; --w:100vw; --h:100vh; --up:0px; --u:min(var(--w) / 390, var(--h) / 844); }   /* the script sets the exact size */
+  /* One unit = 1pt. --W and --H are the size of the iPhone model the layout is for */
+  :root { color-scheme:dark; --w:100vw; --h:100vh; --up:0px; --W:390; --H:844; --u:min(var(--w) / var(--W), var(--h) / var(--H)); }   /* the script sets the exact size */
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { height:100%; margin:0; overflow:hidden; overscroll-behavior:none; background:#000; }
   body { position:relative; color:#fff; font-family:-apple-system,"SF Pro Text","Segoe UI",sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
   #wall, #dark { position:absolute; left:0; top:calc(-1 * var(--up)); width:var(--w); height:var(--h); }
   #dark { background:rgba(6,6,6,.36); }   /* measured from the real passcode screen */
-  #screen { position:absolute; left:calc(var(--w) / 2); top:calc(var(--h) / 2 - var(--up)); width:calc(390 * var(--u)); height:calc(844 * var(--u)); transform:translate(-50%,-50%); transition:opacity .25s, transform .35s cubic-bezier(.4,0,.2,1); }
+  #screen { position:absolute; left:calc(var(--w) / 2); top:calc(var(--h) / 2 - var(--up)); width:calc(var(--W) * var(--u)); height:calc(var(--H) * var(--u)); transform:translate(-50%,-50%); transition:opacity .25s, transform .35s cubic-bezier(.4,0,.2,1); }
   #screen.open { opacity:0; transform:translate(-50%,-58%); }
   #glass, #words { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   #words text { fill:#fff; text-anchor:middle; }
   #dots circle { fill:transparent; stroke:#fff; stroke-width:1.25; } #dots circle.on { fill:#fff; }
   button { position:absolute; font:inherit; color:inherit; border:0; padding:0; background:none; touch-action:none; }
-  .key { width:calc(77.6 * var(--u)); height:calc(77.6 * var(--u)); border-radius:50%; transition:background .35s; }
+  .key { width:calc(var(--key) * var(--u)); height:calc(var(--key) * var(--u)); border-radius:50%; transition:background .35s; }
   .key.down { background:rgba(255,255,255,.4); transition:none; }
-  #title { left:15%; width:70%; top:calc(130 * var(--u)); height:calc(66 * var(--u)); position:absolute; }
-  .side { top:calc(762 * var(--u)); width:calc(130 * var(--u)); height:calc(46 * var(--u)); }
-  #emergency { left:calc(28.5 * var(--u)); } #cancel { left:calc(231.3 * var(--u)); }
+  #title { left:15%; width:70%; top:calc((var(--dots) - 86.5) * var(--u)); height:calc(66 * var(--u)); position:absolute; }
+  .side { top:calc((var(--side) - 23) * var(--u)); transform:translateX(-50%); width:calc(130 * var(--u)); height:calc(46 * var(--u)); }
   .faded { opacity:.4; }
   /* Only shown until a wallpaper has been picked */
-  #setup { top:calc(74 * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
+  #setup { top:calc((var(--dots) - 142.5) * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
   #setup[hidden], #file { display:none; }
-  #note { position:absolute; left:50%; top:calc(250 * var(--u)); transform:translateX(-50%); padding:calc(8 * var(--u)) calc(16 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(15 * var(--u)); white-space:nowrap; } #note[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -44,7 +42,6 @@
   <div id="title" aria-label="Enter Passcode"></div>
   <button class="side" id="emergency" aria-label="Emergency"></button>
   <button class="side" id="cancel" aria-label="Cancel"></button>
-  <div id="note" role="status" hidden></div>
   <button id="setup" hidden>Choose wallpaper</button>
 </div>
 <div id="inset" style="position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)"></div>
@@ -55,11 +52,30 @@ const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTi
 const options = new URLSearchParams(location.search);
 const DIGITS = options.get('digits') === '4' ? 4 : 6;   /* add ?digits=4 to the address for a 4-digit passcode */
 
-/* ---- Everything below was measured on a screenshot of the real screen (390 x 844) ---- */
-const COLS = [93.3, 194.8, 296.5], ROWS = [332.2, 427.8, 523.4, 619.2], RADIUS = 38.8;
+/* ---- Sizes. 390 x 844 was measured on a screenshot of the real screen. The others are Apple's own numbers (iOS 26.1), in points:
+   [button width, column spacing, row spacing, top of the first button, last row to Emergency, bottom of the lock symbol] ---- */
+const MODELS = {
+  '393x852': [77, 102, 96, 293.67, 165, 73.1],      /* 14 Pro, 15, 15 Pro, 16 */
+  '402x874': [77, 102, 96, 302.67, 165, 86],        /* 16 Pro, 17, 17 Pro */
+  '420x912': [85, 109, 105, 329, 162, 86.5],        /* Air */
+  '428x926': [88, 112, 108, 327, 162, 75.1],        /* 12 and 13 Pro Max, 14 Plus */
+  '430x932': [88, 112, 108, 327, 162, 75.1],        /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+  '440x956': [88, 112, 108, 339, 162, 87.3],        /* 16 and 17 Pro Max */
+  '414x896': [85, 115, 100, 329, 164.67, 74.1],     /* XR, XS Max, 11, 11 Pro Max */
+  '375x812': [75, 103, 91, 297, 143, 69.1],         /* 12 and 13 mini */
+  '375x667': [75, 103, 90, 227, 100, null],         /* SE: the words sit a fixed distance above the buttons */
+};
+let L = null;   /* the layout in use */
+function layout(size) {
+  const m = MODELS[size];
+  if (!m) return { size: '390x844', W: 390, H: 844, r: 38.8, cols: [93.3, 194.8, 296.5], rows: [332.2, 427.8, 523.4, 619.2], dots: 216.5, side: 785 };
+  const [W, H] = size.split('x').map(Number), [key, across, down, top, below, lock] = m, first = top + key / 2;
+  return { size, W, H, r: key / 2 + .3, cols: [-1, 0, 1].map(i => W / 2 + i * across), rows: [0, 1, 2, 3].map(i => first + i * down),
+    dots: lock === null ? top - 59.5 : (lock + top) / 2 + 33.1, side: first + 3 * down + below };
+}
 /* letters under each number, and how wide they are */
 const LETTERS = { 2:['ABC', 24], 3:['DEF', 21.1], 4:['GHI', 20.3], 5:['JKL', 21.5], 6:['MNO', 25.7], 7:['PQRS', 30.8], 8:['TUV', 22.4], 9:['WXYZ', 33.8] };
-const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n, i) => ({ n, x: n ? COLS[i % 3] : COLS[1], y: ROWS[n ? i / 3 | 0 : 3] }));
+const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => ({ n }));   /* build() fills in where they are */
 
 /* ---- Words. Width depends on the phone's font, so each is adjusted until it is as wide as the real one ---- */
 const pen = document.createElement('canvas').getContext('2d'), FONT = '-apple-system,"SF Pro Text","Segoe UI",sans-serif';
@@ -76,20 +92,36 @@ function word(text, x, baseline, size, weights, width) {
   el.textContent = text; $('words').append(el);
   return el;
 }
-word('Swipe up for Face ID or', 195, 159.4, 22, [500, 600], 227);
-word('Enter Passcode', 195, 185.7, 22, [500, 600], 153);
 for (const k of KEYS) {
-  word(String(k.n), k.x, k.n ? k.y + 6.3 : k.y + 13.1, 36.5, [700]);
-  if (LETTERS[k.n]) word(LETTERS[k.n][0], k.x, k.y + 20.4, 9.8, [700], LETTERS[k.n][1]);
-  const b = document.createElement('button');
+  const b = k.button = document.createElement('button');
   b.className = 'key'; b.setAttribute('aria-label', k.n);
-  b.style.left = `calc(${k.x - RADIUS} * var(--u))`; b.style.top = `calc(${k.y - RADIUS} * var(--u))`;
   $('screen').append(b); hold(b, b, press);
 }
-const emergencyWord = word('Emergency', 93.5, 790.3, 17, [500, 600], 89.5);
-const cancelWord = word('Cancel', 296.3, 790.3, 17, [500, 600], 53.6), deleteWord = word('Delete', 296.3, 790.3, 17, [500, 600], 0);
-deleteWord.style.fontWeight = cancelWord.style.fontWeight; deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
-$('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${195 + (i - (DIGITS - 1) / 2) * 37}" cy="216.5" r="5.9"/>`).join('');
+let emergencyWord, cancelWord, deleteWord;
+/* Puts everything in place for one iPhone model */
+function build(size) {
+  L = layout(size);
+  const style = document.documentElement.style, z = L.r / 38.8;
+  for (const [name, v] of [['--W', L.W], ['--H', L.H], ['--key', L.r * 2], ['--dots', L.dots], ['--side', L.side]]) style.setProperty(name, v);
+  $('words').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
+  for (const old of $('words').querySelectorAll('text')) old.remove();
+  const mid = L.W / 2;
+  word('Swipe up for Face ID or', mid, L.dots - 57.1, 22, [500, 600], 227);
+  word('Enter Passcode', mid, L.dots - 30.8, 22, [500, 600], 153);
+  KEYS.forEach((k, i) => {
+    k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
+    word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1) * z, 36.5 * z, [700]);
+    if (LETTERS[k.n]) word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 9.8 * z, [700], LETTERS[k.n][1] * z);
+    k.button.style.left = `calc(${k.x - L.r} * var(--u))`; k.button.style.top = `calc(${k.y - L.r} * var(--u))`;
+  });
+  const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3;
+  emergencyWord = word('Emergency', left, y, 17, [500, 600], 89.5);
+  cancelWord = word('Cancel', right, y, 17, [500, 600], 53.6); deleteWord = word('Delete', right, y, 17, [500, 600], 0);
+  deleteWord.style.fontWeight = cancelWord.style.fontWeight; deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
+  $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
+  $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * 37}" cy="${L.dots}" r="5.9"/>`).join('');
+  draw();
+}
 
 /* ---- Glass. Each button shows the wallpaper bent the way the real one bends it ---- */
 /* [distance from the center, distance the picture is taken from], as parts of the radius: clear in the middle, folded back near the rim */
@@ -110,7 +142,10 @@ function fitScreen() {
   const style = document.documentElement.style;
   style.setProperty('--w', w + 'px'); style.setProperty('--h', h + 'px'); style.setProperty('--up', (below ? missing : 0) + 'px');
   for (const n of [document.documentElement, document.body]) { n.style.height = full ? h + 'px' : ''; n.style.overflow = full ? 'visible' : ''; }
-  if (w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
+  const own = `${Math.round(w)}x${Math.round(h)}`, real = `${screen.width}x${screen.height}`;
+  const size = MODELS[own] ? own : phone && MODELS[real] ? real : '390x844', moved = !L || L.size !== size;
+  if (moved) build(size);
+  if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
 function paint() {
   const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
@@ -127,9 +162,9 @@ function paint() {
     g.fillStyle = fill; g.fillRect(0, 0, W, H);
   }
   const src = g.getImageData(0, 0, W, H).data;
-  const u = Math.min(W / 390, H / 844), left = (W - 390 * u) / 2, top = (H - 844 * u) / 2, R = RADIUS * u;
+  const u = Math.min(W / L.W, H / L.H), left = (W - L.W * u) / 2, top = (H - L.H * u) / 2, R = L.r * u;
   const glass = $('glass'), out = glass.getContext('2d');
-  glass.width = Math.round(390 * u); glass.height = Math.round(844 * u);
+  glass.width = Math.round(L.W * u); glass.height = Math.round(L.H * u);
   const reach = Math.ceil(R) + 2, size = reach * 2;
   for (const k of KEYS) {
     const cx = k.x * u, cy = k.y * u, x0 = Math.round(cx) - reach, y0 = Math.round(cy) - reach, tile = out.createImageData(size, size), d = tile.data;
@@ -167,37 +202,12 @@ function press() {
   if (count === DIGITS) { busy = true; finish(); }
 }
 function hold(el, lights, act) {   /* reacts the moment the finger lands, like the real one */
-  const look = el === lights ? 'down' : 'faded', set = on => [].concat(lights).forEach(l => l.classList.toggle(look, on));
+  const look = el === lights ? 'down' : 'faded', set = on => [].concat(typeof lights === 'function' ? lights() : lights).forEach(l => l.classList.toggle(look, on));
   el.addEventListener('pointerdown', e => { if (busy) return; e.preventDefault(); set(true); act(); });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(type, () => set(false));
 }
-hold($('cancel'), [cancelWord, deleteWord], () => { if (count) { count--; draw(); } });
-hold($('emergency'), [emergencyWord], () => {});
-
-/* ---- TEMPORARY test: hold Emergency for a second to try the next way of removing the blur behind the clock ---- */
-const TOPS = [
-  ['1: As it was', async () => { await Aura.statusBar.set(topBefore || { hidden: false, transparent: true }); }],
-  ['2: Clock bar set to clear', async () => { await Aura.statusBar.set({ hidden: false, transparent: true }); }],
-  ['3: Clock bar reset', async () => { await Aura.statusBar.set({ hidden: false, transparent: false }); await wait(400); await Aura.statusBar.set({ hidden: false, transparent: true }); }],
-  ['4: Clock bar hidden', async () => { await Aura.statusBar.set({ hidden: true, transparent: true }); }],
-];
-let topNow = 0, topBefore = null, topTimer = 0, noteTimer = 0, topBusy = false;
-function note(text) { $('note').textContent = text; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 2500); }
-async function nextTop() {
-  if (topBusy) return;
-  if (!window.Aura || !Aura.statusBar) { note('Only works in the App Clip'); return; }
-  topBusy = true;
-  try {
-    if (!topBefore) { const b = await Aura.statusBar.get(); topBefore = { hidden: !!b.hidden, transparent: b.transparent !== false }; }
-    topNow = (topNow + 1) % TOPS.length;
-    await TOPS[topNow][1](); note(TOPS[topNow][0]);
-  } catch (e) { note('Didn\'t work: ' + (e && e.message || e)); }
-  topBusy = false;
-  fitScreen();
-}
-$('emergency').addEventListener('pointerdown', () => { clearTimeout(topTimer); topTimer = setTimeout(nextTop, 1000); });
-for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('emergency').addEventListener(type, () => clearTimeout(topTimer));
-/* ---- end of the temporary test ---- */
+hold($('cancel'), () => [cancelWord, deleteWord], () => { if (count) { count--; draw(); } });
+hold($('emergency'), () => [emergencyWord], () => {});
 
 /* ---- After the last digit: close the App Clip, which shows the real home screen ---- */
 async function finish() {
@@ -239,7 +249,7 @@ $('title').addEventListener('pointerdown', e => { heldSince = e.timeStamp; });
 $('title').addEventListener('pointerup', e => { if (heldSince && e.timeStamp - heldSince >= 1000) $('file').click(); heldSince = 0; });
 $('title').addEventListener('pointercancel', () => { heldSince = 0; });
 
-draw(); fitScreen();
+fitScreen();
 let wall = null; try { wall = localStorage.getItem('wallpaper'); } catch {}
 if (wall) showWall(wall).catch(() => { $('setup').hidden = false; }); else $('setup').hidden = false;
 addEventListener('contextmenu', e => e.preventDefault());
