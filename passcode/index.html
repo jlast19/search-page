@@ -370,9 +370,9 @@ function copy(text) {
   const t = document.createElement('textarea'); t.value = text; t.readOnly = true;
   t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px;user-select:text;-webkit-user-select:text';
   document.body.append(t); t.select(); t.setSelectionRange(0, text.length);
-  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  try { document.execCommand('copy'); } catch {}
   t.remove();
-  if (!ok) try { navigator.clipboard.writeText(text).catch(() => {}); } catch {}
+  try { navigator.clipboard.writeText(text).catch(() => {}); } catch {}   /* both ways: either one is enough */
 }
 function addShortcut() {
   stopListening(); leftToAdd = false; auto.got = {};
@@ -419,7 +419,8 @@ async function lookForRecent() {
 /* ---- Cloudflare version. Turned on by &worker=<address of your Cloudflare Worker> next to ?auto=1&code=...
    Start makes a new order number and runs the shortcut with it. The shortcut sends the wallpaper to the Worker under that number
    and opens the App Clip again. The page picks it up there, has the Worker remove the clock, and shows it. Nothing is kept ---- */
-const photo = { on: false, busy: false, file: null, round: 0, tries: 0, worker: (() => { try { const u = new URL(options.get('worker')); return u.protocol === 'https:' && u.hostname.endsWith('.workers.dev') ? u.origin : ''; } catch { return ''; } })() };
+const photo = { on: false, busy: false, file: null, round: 0, tries: 0, worker: (options.get('worker') || '').trim().toLowerCase().replace(/^https?:\/+/, '').replace(/[\/?#].*$/, '') };   /* with or without https:// */
+if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(photo.worker)) photo.worker = 'https://' + photo.worker; else { photo.wrong = options.has('worker'); photo.worker = ''; }
 const order = () => { const o = recall('order'); return o && Date.now() - o.at < 5 * 60e3 ? o : null; };   /* the Worker keeps a wallpaper for 5 minutes */
 function newOrder() {
   const id = 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -433,9 +434,9 @@ function ask(title, text, main, onMain, other, onOther) {
   $('setup').hidden = true; $('pop').hidden = false;
 }
 const askStart = note => ask('Get wallpaper', note || 'This gets the current wallpaper, then comes back.', 'Start', runShortcut, addId && 'Add Shortcut', addIt);
-const askAdd = () => ask('Add the shortcut', 'Add it, then press play. You only add it once on each phone.', 'Add Shortcut', addIt, 'I already have it', runShortcut);
+const askAdd = () => ask('Add the shortcut', 'Add it and press play. It sends the wallpaper to Cloudflare and comes back.', 'Add Shortcut', addIt, 'I already have it', runShortcut);
 function runShortcut() { const id = newOrder(); $('pop').hidden = true; complain('Get wallpaper'); location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`; }
-function addIt() { copy(newOrder()); location.href = 'https://www.icloud.com/shortcuts/' + addId; }   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
+function addIt() { copy(newOrder()); complain('Get wallpaper'); location.href = 'https://www.icloud.com/shortcuts/' + addId; }   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
 function startPhoto() { photo.on = true; if (order()) pickUp(); else if (addId && !recall('added')) askAdd(); else askStart(); }
 function photoTap() { if (photo.busy) return; if (photo.file) cleanPhoto(photo.file); else startPhoto(); }
 async function pickUp() {
@@ -482,6 +483,7 @@ document.addEventListener('visibilitychange', () => { if (photo.on && !document.
 function startAuto() {
   if (options.get('auto') !== '1') return;
   if (photo.worker) return startPhoto();
+  if (photo.wrong) { $('setup').onclick = null; return complain('The Worker address is wrong'); }
   auto.on = true;
   if (isAdding()) added();   /* the App Clip was reloaded while adding the shortcut */
   else if (waitingFor()) listen();   /* the App Clip was reloaded on the way back */
