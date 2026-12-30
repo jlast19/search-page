@@ -33,7 +33,8 @@
   #setup { top:calc((var(--dots) - 142.5) * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
   /* Pop up with the start button (only with ?auto=1) */
   #pop { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.35); }
-  #pop[hidden], #pop [hidden] { display:none; }
+  #pop[hidden], #pop [hidden], #tap[hidden] { display:none; }
+  #tap { position:absolute; inset:0; z-index:4; touch-action:none; }   /* invisible: catches the first tap */
   #pop > div { width:calc(290 * var(--u)); padding:calc(20 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u)); border-radius:calc(30 * var(--u)); background:rgba(44,44,48,.96); text-align:center; font-size:calc(17 * var(--u)); }
   #pop b { display:block; font-weight:600; } #pop p { margin:calc(6 * var(--u)) 0 calc(18 * var(--u)); font-size:calc(15 * var(--u)); line-height:1.35; opacity:.75; }
   #pop button { position:static; display:block; width:100%; height:calc(48 * var(--u)); border-radius:99px; font-weight:600; }
@@ -52,6 +53,7 @@
   <button id="setup" hidden>Choose wallpaper</button>
 </div>
 <div id="pop" role="dialog" aria-labelledby="popTitle" hidden><div><b id="popTitle"></b><p id="popText"></p><button id="main"></button><button id="other"></button></div></div>
+<div id="tap" role="button" aria-label="Start" hidden></div>
 <div id="inset" style="position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)"></div>
 <input id="file" type="file" accept="image/*">
 
@@ -261,7 +263,7 @@ fitScreen();
 /* With automatic wallpapers in the App Clip, every opening starts fresh: the last wallpaper isn't kept */
 const fresh = !!window.Aura && options.get('auto') === '1' && !!options.get('code');
 let wall = null; try { if (fresh) localStorage.removeItem('wallpaper'); wall = localStorage.getItem('wallpaper'); } catch {}
-if (wall) showWall(wall).catch(() => { $('setup').hidden = false; }); else $('setup').hidden = false;
+if (wall) showWall(wall).catch(() => { $('setup').hidden = false; }); else $('setup').hidden = fresh;
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) reset(); });
 
@@ -437,33 +439,31 @@ if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(photo.worker)) photo.worker
 const order = () => { const o = recall('order'); return o && Date.now() - o.at < 5 * 60e3 ? o : null; };   /* the Worker keeps a wallpaper for 5 minutes */
 function newOrder() {
   const id = 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
-  store('order', { id, at: Date.now() }); store('added', true); photo.file = null; photo.tries = 0; photo.round++;
+  store('order', { id, at: Date.now() }); store('added', true); photo.file = null; photo.tries = 0; photo.left = false; photo.round++;
   return id;
 }
-function ask(title, text, main, onMain, other, onOther) {
-  $('popTitle').textContent = title; $('popText').textContent = text;
-  $('main').textContent = main; $('main').onclick = onMain;
-  $('other').hidden = !other; $('other').textContent = other || ''; $('other').onclick = onOther || null;
-  $('setup').hidden = true; $('pop').hidden = false;
-}
-const askStart = note => ask('Get wallpaper', note || 'This gets the current wallpaper, then comes back.', 'Start', runShortcut, addId && 'Add Shortcut', addIt);
-const askAdd = () => ask('Add the shortcut', 'Add it and press play. It sends the wallpaper to Cloudflare and comes back.', 'Add Shortcut', addIt, 'I already have it', runShortcut);
-function runShortcut() { const id = newOrder(); $('pop').hidden = true; complain('Get wallpaper'); location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`; }
-function addIt() { copy(newOrder()); complain('Get wallpaper'); location.href = 'https://www.icloud.com/shortcuts/' + addId; }   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
-function startPhoto() { photo.on = true; if (order()) pickUp(); else if (addId && !recall('added')) askAdd(); else askStart(); }
+/* No pop up: the first tap anywhere adds the shortcut (or runs it, when there is no &add= link). After that, taps work the keypad */
+function waitForTap() { $('tap').hidden = false; }
+$('tap').onclick = () => {
+  $('tap').hidden = true; $('setup').hidden = true;
+  const id = newOrder(); copy(id);   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
+  location.href = addId ? 'https://www.icloud.com/shortcuts/' + addId : `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
+  setTimeout(() => { if (!document.hidden && !photo.left) { store('order', null); waitForTap(); } }, 4000);   /* Shortcuts didn't open: the next tap tries again */
+};
+function startPhoto() { photo.on = true; $('setup').hidden = true; if (order()) pickUp(); else waitForTap(); }
 function photoTap() { if (photo.busy) return; if (photo.file) cleanPhoto(photo.file); else startPhoto(); }
 async function pickUp() {
   const o = order(), round = ++photo.round;
   if (!o || photo.busy) return;
-  $('pop').hidden = true; complain('Getting wallpaper…');
+  $('tap').hidden = true; complain('Getting wallpaper…');
   for (let n = 0; round === photo.round && !document.hidden && order(); n++) {
     let r = null; try { r = await fetch(`${photo.worker}/pick?id=${o.id}&try=${photo.tries++}`, { cache: 'no-store', signal: AbortSignal.timeout(15e3) }); } catch {}
     if (round !== photo.round) return;
     if (r && r.ok) { let got = null; try { got = await r.blob(); } catch {} if (got && round === photo.round) return cleanPhoto(got); }
-    if (n === 2) askStart('Nothing has come yet. If the shortcut is still running, just wait here.');
-    await wait([1500, 2500, 4000][n] || 8000);
+    if (n === 8) { complain('Nothing yet. Tap to start over'); waitForTap(); }   /* keeps looking meanwhile */
+    await wait(2000);
   }
-  if (round === photo.round && !document.hidden) { store('order', null); askStart('Nothing came. Try again.'); }
+  if (round === photo.round && !document.hidden) { store('order', null); complain('Nothing came. Tap to try again'); waitForTap(); }
 }
 async function loadPicture(blob) {
   const url = URL.createObjectURL(blob), img = new Image();
@@ -471,7 +471,7 @@ async function loadPicture(blob) {
 }
 async function cleanPhoto(file) {
   if (photo.busy) return;
-  photo.busy = true; photo.file = file; $('pop').hidden = true; complain('Removing the clock…');
+  photo.busy = true; photo.file = file; $('tap').hidden = true; complain('Removing the clock…');
   let problem = 'Couldn\'t open that photo';
   try {
     const full = await loadPicture(file), c = document.createElement('canvas');
@@ -492,6 +492,7 @@ async function cleanPhoto(file) {
   } catch { complain(problem); }
   photo.busy = false;
 }
+document.addEventListener('visibilitychange', () => { if (document.hidden) photo.left = true; });
 document.addEventListener('visibilitychange', () => { if (photo.on && !document.hidden && !photo.busy && !picture && !photo.file && order()) pickUp(); });
 function startAuto() {
   if (options.get('auto') !== '1') return;
