@@ -78,10 +78,10 @@ const MODELS = {
 let L = null;   /* the layout in use */
 function layout(size) {
   const m = MODELS[size];
-  if (!m) return { size: '390x844', W: 390, H: 844, r: 38.8, cols: [93.3, 194.8, 296.5], rows: [332.2, 427.8, 523.4, 619.2], dots: 216.5, side: 785 };
+  if (!m) return { size: '390x844', W: 390, H: 844, r: 38.8, cols: [93.3, 194.8, 296.5], rows: [332.2, 427.8, 523.4, 619.2], dots: 224.1, side: 785 };
   const [W, H] = size.split('x').map(Number), [key, across, down, top, below, lock] = m, first = top + key / 2;
   return { size, W, H, r: key / 2 + .3, cols: [-1, 0, 1].map(i => W / 2 + i * across), rows: [0, 1, 2, 3].map(i => first + i * down),
-    dots: lock === null ? top - 59.5 : (lock + top) / 2 + 29.6, side: first + 3 * down + below };
+    dots: lock === null ? top - 59.5 : (lock + top) / 2 + 37.2, side: first + 3 * down + below };
 }
 /* letters under each number, and how wide they are */
 const LETTERS = { 2:['ABC', 24], 3:['DEF', 21.1], 4:['GHI', 20.3], 5:['JKL', 21.5], 6:['MNO', 25.7], 7:['PQRS', 30.8], 8:['TUV', 22.4], 9:['WXYZ', 33.8] };
@@ -116,8 +116,10 @@ function build(size) {
   $('words').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
   for (const old of $('words').querySelectorAll('text')) old.remove();
   const mid = L.W / 2;
-  word('Swipe up for Face ID or', mid, L.dots - 57.1, 22, [500, 600], 227);
-  word('Enter Passcode', mid, L.dots - 30.8, 22, [500, 600], 153);
+  const touch = size === '375x667';   /* phones with a Home button have Touch ID */
+  word('Enter Passcode', mid, L.dots - 72.4, 22, [500, 600], 152.4);
+  word('Your passcode is required', mid, L.dots - 48.6, 15, [500, 600], 182.8);
+  word(touch ? 'to enable Touch ID' : 'to enable Face ID', mid, L.dots - 30.5, 15, [500, 600], touch ? 0 : 121.1);
   KEYS.forEach((k, i) => {
     k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
     word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1) * z, 36.5 * z, [700]);
