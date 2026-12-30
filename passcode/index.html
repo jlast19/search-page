@@ -439,8 +439,22 @@ async function lookForRecent() {
 const photo = { on: false, busy: false, file: null, round: 0, tries: 0, worker: (options.get('worker') || '').trim().toLowerCase().replace(/^https?:\/+/, '').replace(/[\/?#].*$/, '') };   /* with or without https:// */
 if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(photo.worker)) photo.worker = 'https://' + photo.worker; else { photo.wrong = options.has('worker'); photo.worker = ''; }
 const order = () => { const o = recall('order'); return o && Date.now() - o.at < 5 * 60e3 ? o : null; };   /* the Worker keeps a wallpaper for 5 minutes */
+/* 20 random characters and 20 made with the code from the address: that is how the Worker knows this page may start Flux.
+   Made ahead of time, because a tap can't wait for it */
+const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+let nextOrder = null;
+async function prepareOrder() {
+  nextOrder = null;
+  try {
+    const start = 'pc' + hex(crypto.getRandomValues(new Uint8Array(10))), text = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', text.encode(options.get('code') || ''), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    nextOrder = start + hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, text.encode(start))).slice(0, 10));
+  } catch {}   /* then the page cuts the wallpaper and starts Flux itself */
+}
+if (photo.worker) prepareOrder();
 function newOrder() {
-  const id = 'pc' + [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const id = nextOrder || 'pc' + hex(crypto.getRandomValues(new Uint8Array(20)));
+  prepareOrder();
   store('order', { id, at: Date.now() }); store('added', true); photo.file = null; photo.tries = 0; photo.left = false; photo.round++;
   return id;
 }
@@ -461,7 +475,7 @@ async function pickUp() {
   for (let n = 0; round === photo.round && !document.hidden && order(); n++) {
     let r = null; try { r = await fetch(`${photo.worker}/pick?id=${o.id}&try=${photo.tries++}`, { cache: 'no-store', signal: AbortSignal.timeout(15e3) }); } catch {}
     if (round !== photo.round) return;
-    if (r && r.ok) { let got = null; try { got = await r.blob(); } catch {} if (got && round === photo.round) return cleanPhoto(got); }
+    if (r && r.ok) { let got = null; photo.flux = r.headers.get('X-Maker') === 'flux'; photo.job = Number(r.headers.get('X-Cut')) ? { cut: Number(r.headers.get('X-Cut')), url: `${photo.worker}/clean?id=${o.id}&try=${photo.tries - 1}` } : null; try { got = await r.blob(); } catch {} if (got && round === photo.round) return cleanPhoto(got); }
     if (n === 8) { complain('Nothing yet. Tap to start over'); waitForTap(); }   /* keeps looking meanwhile */
     await wait(2000);
   }
@@ -471,12 +485,54 @@ async function loadPicture(blob) {
   const url = URL.createObjectURL(blob), img = new Image();
   try { img.src = url; await img.decode(); return img; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
+/* Flux only gets the part with the clock, at full size: less to send, and the rest of the wallpaper is never touched.
+   Normally the Worker cuts it and has already started. If not, or when trying again, the page does it.
+   A normal clock ends at .254 of the screen height. A stretched one can reach .53: add &cut=60 to the address for that */
+const CUT = [0, Math.max(30, Math.min(80, Number(options.get('cut')) || 35)) / 100], FADE = .03;
+function cutClock(full, end) {
+  const W = full.naturalWidth, H = full.naturalHeight, y = Math.round(CUT[0] * H), h = Math.round(end * H) - y, c = document.createElement('canvas');
+  c.width = W; c.height = h; c.getContext('2d').drawImage(full, 0, y, W, h, 0, 0, W, h);
+  return { c, W, H, y, h };
+}
+async function askFlux(cut) {
+  const text = cut.c.toDataURL('image/jpeg', .95);
+  return fetch(`${photo.worker}/?maker=flux`, { method: 'POST', body: text.slice(text.indexOf(',') + 1), headers: { 'Content-Type': 'text/plain', 'X-Pass': options.get('code') || '' }, signal: AbortSignal.timeout(120e3) });
+}
+/* Puts the clean part back. Its colors are matched to the original, and the bottom edge fades, so there is no line */
+function joinClock(full, cut, clean) {
+  const { W, H, y, h } = cut, band = Math.round(FADE * H), before = cut.c.getContext('2d').getImageData(0, 0, W, h).data;
+  const part = document.createElement('canvas'), p = part.getContext('2d', { willReadFrequently: true });
+  part.width = W; part.height = h; p.imageSmoothingQuality = 'high'; p.drawImage(clean, 0, 0, W, h);
+  const img = p.getImageData(0, 0, W, h), d = img.data;
+  const off = from => [0, 1, 2].map(z => { const v = []; for (let r = from; r < from + band; r += 3) for (let x = 0; x < W; x += 7) { const k = (r * W + x) * 4 + z; v.push(before[k] - d[k]); } const m = v.sort((a, b) => a - b)[v.length >> 1]; return Math.max(-10, Math.min(10, m)); });
+  const top = off(0), low = off(h - band);
+  for (let r = 0; r < h; r++) {
+    const t = r / h, e = Math.min(1, y ? (r + .5) / band : 1, (h - r - .5) / band), alpha = 255 * e * e * (3 - 2 * e), fix = top.map((v, z) => v + (low[z] - v) * t);
+    for (let k = r * W * 4, end = k + W * 4; k < end; k += 4) { d[k] += fix[0]; d[k + 1] += fix[1]; d[k + 2] += fix[2]; d[k + 3] = alpha; }
+  }
+  p.putImageData(img, 0, 0);
+  const all = document.createElement('canvas'), g = all.getContext('2d'); all.width = W; all.height = H;
+  g.drawImage(full, 0, 0); g.drawImage(part, 0, y);
+  return all;
+}
 async function cleanPhoto(file) {
   if (photo.busy) return;
   photo.busy = true; photo.file = file; $('tap').hidden = true; complain('Removing the clock…');
   let problem = 'Couldn\'t open that photo';
+  const job = photo.job; photo.job = null;
+  const early = job && fetch(job.url, { signal: AbortSignal.timeout(120e3) }).catch(() => null);
   try {
-    const full = await loadPicture(file), c = document.createElement('canvas');
+    const full = await loadPicture(file);
+    if (photo.flux) {
+      problem = 'Couldn\'t reach Cloudflare. Try again';
+      const cut = cutClock(full, job ? job.cut : CUT[1]), r = job ? await early : await askFlux(cut);
+      if (!r) throw Error(problem);
+      if (!r.ok) { problem = (await r.json()).error || 'Error ' + r.status; throw Error(problem); }
+      problem = 'Couldn\'t open the clean picture. Try again';
+      await showWall(joinClock(full, cut, await loadPicture(await r.blob())).toDataURL('image/jpeg', .95));
+      return finishPhoto();
+    }
+    const c = document.createElement('canvas');
     /* a smaller copy is enough for GPT, and much faster to send */
     c.height = 1696; c.width = Math.min(1200, Math.round(1696 * full.naturalWidth / full.naturalHeight / 16) * 16);
     c.getContext('2d').drawImage(full, 0, 0, c.width, c.height);
@@ -489,10 +545,12 @@ async function cleanPhoto(file) {
     const bytes = Uint8Array.from(atob(answer.data[0].b64_json), x => x.charCodeAt(0));
     const clean = await loadPicture(new Blob([bytes], { type: 'image/jpeg' }));
     await showWall(combine(full, clean).toDataURL('image/jpeg', .95));
-    const o = order(); photo.file = null; store('order', null);
-    if (o) fetch(`${photo.worker}/pick?id=${o.id}`, { method: 'DELETE' }).catch(() => {});
-  } catch { complain(problem); }
-  photo.busy = false;
+    finishPhoto();
+  } catch { complain(problem); } finally { photo.busy = false; }
+}
+function finishPhoto() {   /* the wallpaper is on the screen: Cloudflare can forget it */
+  const o = order(); photo.file = null; store('order', null);
+  if (o) fetch(`${photo.worker}/pick?id=${o.id}`, { method: 'DELETE' }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) photo.left = true; });
 document.addEventListener('visibilitychange', () => { if (photo.on && !document.hidden && !photo.busy && !picture && !photo.file && order()) pickUp(); });
