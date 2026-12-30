@@ -329,25 +329,38 @@ async function collect(trip) {
   } catch { complain('Couldn\'t load it. Try again'); store('trip', null); }
   auto.working = false;
 }
-/* GPT redraws the whole picture, so only its clock area is used, blended into the original */
-const CLOCK = { x: .165, y: .118, w: .67, h: .166 };   /* parts of the screen, a little larger than the 9:41 */
+/* GPT redraws the whole picture a little softer. So its picture is used from the top down to below the clock, across the full width,
+   and fades into the sharp original under it. The clock can be stretched to more than half the screen: only when nothing
+   changed below the normal clock is the short version used */
+const SHORT = [.31, .39], TALL = [.62, .72];   /* where the fade starts and ends, in parts of the screen height */
 function combine(full, clean) {
   const c = document.createElement('canvas'), g = c.getContext('2d');
   if (!full || Math.abs(full.width / full.height / (clean.width / clean.height) - 1) > .04) { c.width = clean.width; c.height = clean.height; g.drawImage(clean, 0, 0); return c; }
-  const W = c.width = full.width, H = c.height = full.height, x = Math.round(CLOCK.x * W), y = Math.round(CLOCK.y * H), w = Math.round(CLOCK.w * W), h = Math.round(CLOCK.h * H), soft = Math.round(.035 * W);
+  /* compare tiny copies of both: small shifts disappear, clock numbers don't */
+  const w = 98, h = 212, tiny = img => {
+    const t = document.createElement('canvas'), q = t.getContext('2d', { willReadFrequently: true }); t.width = w * 4; t.height = h * 4; q.imageSmoothingQuality = 'high'; q.drawImage(img, 0, 0, w * 4, h * 4);
+    const d = q.getImageData(0, 0, w * 4, h * 4).data, out = new Float32Array(w * h * 3);
+    for (let y = 0; y < h * 4; y++) for (let x = 0; x < w * 4; x++) for (let z = 0; z < 3; z++) out[((y >> 2) * w + (x >> 2)) * 3 + z] += d[(y * w * 4 + x) * 4 + z] / 16;
+    return out;
+  };
+  const a = tiny(full), b = tiny(clean);
+  const middle = (from, to) => [0, 1, 2].map(z => { const v = []; for (let i = Math.round(from * h) * w; i < Math.round(to * h) * w; i++) v.push(a[i * 3 + z] - b[i * 3 + z]); return v.sort((p, q) => p - q)[v.length >> 1]; });
+  const tone = middle(.72, .95);   /* the usual color difference, where there never is a clock */
+  let changed = 0;
+  for (let y = Math.round(.29 * h); y < Math.round(.6 * h); y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 3; if (Math.max(...[0, 1, 2].map(z => Math.abs(a[i + z] - b[i + z] - tone[z]))) > 7) changed++; }
+  const [from, to] = changed > w * h * .31 * .006 ? TALL : SHORT;
+  const fix = middle(from, to).map(v => Math.max(-10, Math.min(10, v)));   /* match GPT's colors to the original where they meet */
+
+  const W = c.width = full.width, H = c.height = full.height, Y1 = Math.round(from * H), Y2 = Math.round(to * H);
   g.drawImage(full, 0, 0);
   const patch = document.createElement('canvas'), p = patch.getContext('2d', { willReadFrequently: true });
-  patch.width = w; patch.height = h; p.imageSmoothingQuality = 'high';
-  p.drawImage(clean, -x, -y, W, H);
-  const a = g.getImageData(x, y, w, h).data, img = p.getImageData(0, 0, w, h), b = img.data;
-  const edge = (i, j) => Math.min(i, j, w - 1 - i, h - 1 - j), shift = [0, 0, 0]; let n = 0;
-  for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) if (edge(i, j) < soft) { const k = (j * w + i) * 4; for (let z = 0; z < 3; z++) shift[z] += a[k + z] - b[k + z]; n++; }
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {   /* match the colors along the edge, and fade the edge out */
-    const k = (j * w + i) * 4, t = Math.min(1, edge(i, j) / soft);
-    for (let z = 0; z < 3; z++) b[k + z] += shift[z] / n;
-    b[k + 3] = 255 * t * t * (3 - 2 * t);
+  patch.width = W; patch.height = Y2; p.imageSmoothingQuality = 'high'; p.drawImage(clean, 0, 0, W, H);
+  const img = p.getImageData(0, 0, W, Y2), d = img.data;
+  for (let y = 0; y < Y2; y++) {
+    const t = y < Y1 ? 1 : (Y2 - y) / (Y2 - Y1), alpha = 255 * t * t * (3 - 2 * t);
+    for (let k = y * W * 4, end = k + W * 4; k < end; k += 4) { d[k] += fix[0]; d[k + 1] += fix[1]; d[k + 2] += fix[2]; d[k + 3] = alpha; }
   }
-  p.putImageData(img, 0, 0); g.drawImage(patch, x, y);
+  p.putImageData(img, 0, 0); g.drawImage(patch, 0, 0);
   return c;
 }
 /* ---- The pop up. &add=<iCloud shortcut link or its id> in the address turns on the Add button.
