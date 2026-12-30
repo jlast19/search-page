@@ -87,7 +87,7 @@ function layout(size) {
 const LETTERS = { 2:['ABC', 24], 3:['DEF', 21.1], 4:['GHI', 20.3], 5:['JKL', 21.5], 6:['MNO', 25.7], 7:['PQRS', 30.8], 8:['TUV', 22.4], 9:['WXYZ', 33.8] };
 const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => ({ n }));   /* build() fills in where they are */
 
-/* ---- Words. Width depends on the phone's font, so each is adjusted until it is as wide as the real one ---- */
+/* ---- Words. Thickness and size were measured on the real screen. The spacing is adjusted until each word is as wide as the real one ---- */
 const pen = document.createElement('canvas').getContext('2d'), FONT = '-apple-system,"SF Pro Text","Segoe UI",sans-serif';
 const inkWidth = (text, size, weight) => { pen.font = `${weight} ${size * 10}px ${FONT}`; const m = pen.measureText(text); return (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 10; };
 function word(text, x, baseline, size, weights, width) {
@@ -117,18 +117,18 @@ function build(size) {
   for (const old of $('words').querySelectorAll('text')) old.remove();
   const mid = L.W / 2;
   const touch = size === '375x667';   /* phones with a Home button have Touch ID */
-  word('Enter Passcode', mid, L.dots - 72.4, 22, [500, 600], 152.4);
-  word('Your passcode is required', mid, L.dots - 48.6, 15, [500, 600], 182.8);
-  word(touch ? 'to enable Touch ID' : 'to enable Face ID', mid, L.dots - 30.5, 15, [500, 600], touch ? 0 : 121.1);
+  word('Enter Passcode', mid, L.dots - 72.4, 22, [500], 152.4);
+  word('Your passcode is required', mid, L.dots - 48.6, 15, [500], 182.8);
+  word(touch ? 'to enable Touch ID' : 'to enable Face ID', mid, L.dots - 30.5, 15, [500], touch ? 0 : 121.1);
   KEYS.forEach((k, i) => {
     k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
-    word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1) * z, 36.5 * z, [700]);
-    if (LETTERS[k.n]) word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 9.8 * z, [700], LETTERS[k.n][1] * z);
+    word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1) * z, 37.1 * z, [600]);
+    if (LETTERS[k.n]) word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 10.2 * z, [700], LETTERS[k.n][1] * z);
     k.button.style.left = `calc(${k.x - L.r} * var(--u))`; k.button.style.top = `calc(${k.y - L.r} * var(--u))`;
   });
   const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3;
-  emergencyWord = word('Emergency', left, y, 17, [500, 600], 89.5);
-  cancelWord = word('Cancel', right, y, 17, [500, 600], 53.6); deleteWord = word('Delete', right, y, 17, [500, 600], 0);
+  emergencyWord = word('Emergency', left, y, 17.25, [500], 89.5);
+  cancelWord = word('Cancel', right, y, 17.25, [500], 53.4); deleteWord = word('Delete', right, y, 17.25, [500], 0);
   deleteWord.style.fontWeight = cancelWord.style.fontWeight; deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
   $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
   $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * 37}" cy="${L.dots}" r="5.9"/>`).join('');
