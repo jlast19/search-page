@@ -17,7 +17,7 @@
   html, body { height:100%; margin:0; overflow:hidden; overscroll-behavior:none; background:#000; }
   body { position:relative; color:#fff; font-family:-apple-system,"SF Pro Text","Segoe UI",sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
   #wall, #dark { position:absolute; left:0; top:calc(-1 * var(--up)); width:var(--w); height:var(--h); }
-  #dark { background:rgb(6,6,6); opacity:0; }   /* how much it darkens the wallpaper: DIM in the script */
+  #dark { background:#000; opacity:0; }   /* how much it darkens the wallpaper: DIM in the script */
   #screen { position:absolute; left:calc(var(--w) / 2); top:calc(var(--h) / 2 - var(--up)); width:calc(var(--W) * var(--u)); height:calc(var(--H) * var(--u)); transform:translate(-50%,-50%); }
   /* Unlocking: the whole keypad shoots up as one piece, the wallpaper stays. Timing measured in a video, 30 pictures a second */
   .open #screen { transform:translate(-50%,-157%); transition:transform .38s cubic-bezier(.1,0,.3,.3); }
@@ -224,7 +224,7 @@ function build(size) {
 /* [distance from the center, distance the picture is taken from], as parts of the radius: clear in the middle, folded back near the rim */
 const BEND = [[0, 0], [.587, .587], [.609, .598], [.652, .63], [.696, .644], [.739, .652], [.804, .652], [.826, .641], [.848, .63], [.87, .62], [.891, .587], [.913, .565], [.935, .522], [.957, .46], [.978, .29], [1.02, .1]];
 /* [distance, extra light at the very top and bottom] */
-const SHINE = [[.87, 0], [.913, 10], [.935, 14], [.957, 24], [.967, 48], [.978, 78], [.989, 60], [1.01, 0]];
+const SHINE = [[.87, 0], [.913, 10], [.935, 14], [.957, 24], [.967, 48], [.978, 90], [.989, 84], [1.01, 0]];
 const read = (table, v) => { for (let i = 1; i < table.length; i++) if (v <= table[i][0]) { const [a, b] = table[i - 1], [c, d] = table[i]; return b + (d - b) * Math.max(0, v - a) / (c - a); } return table[table.length - 1][1]; };
 let picture = null;
 /* ---- Full screen. Opened from the Home Screen, iPhones report a shorter screen than there is, so use the real height.
@@ -244,8 +244,9 @@ function fitScreen() {
   if (moved) build(size);
   if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
-/* How much the wallpaper is darkened: 0 = shown as it is, the user's choice. The real passcode screen measured .36: ?dim=36 to compare */
-const DIM = Math.max(0, Math.min(90, Number(options.get('dim')) || 0)) / 100;
+/* How much the wallpaper is darkened, and how much brighter the glass is than what's behind it (red, green, blue).
+   Both measured from screenshots of this page and the real passcode screen with the same wallpaper. To try another: ?dim=20 */
+const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 26))) / 100 || 0, LIFT = [30, 30, 33];
 $('dark').style.opacity = DIM;
 function paint() {
   const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
@@ -278,7 +279,7 @@ function paint() {
       const line = Math.max(0, 1 - Math.abs(r - (R - .25 * u)) / (.45 * u)) * .5;   /* thin dark outline */
       for (let z = 0; z < 3; z++) {
         const c = (src[p + z] * (1 - fx) + src[p + 4 + z] * fx) * (1 - fy) + (src[q + z] * (1 - fx) + src[q + 4 + z] * fx) * fy;
-        d[i + z] = ((c * (1 - DIM) + 6 * DIM) * .961 + 31.4 + shine) * (1 - line);   /* the glass is a little brighter than what's behind it */
+        d[i + z] = (c * (1 - DIM) + LIFT[z] + shine) * (1 - line);
       }
       d[i + 3] = cover * 255;
     }
