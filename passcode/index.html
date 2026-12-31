@@ -244,9 +244,11 @@ function fitScreen() {
   if (moved) build(size);
   if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
-/* How much the wallpaper is darkened, and how much brighter the glass is than what's behind it (red, green, blue).
-   Both measured from screenshots of this page and the real passcode screen with the same wallpaper. To try another: ?dim=20 */
-const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 26))) / 100 || 0, LIFT = [30, 30, 33];
+/* How much the wallpaper is darkened. The iPhone takes 30% off dark, medium and light wallpapers alike (only a wallpaper full of
+   tiny clashing squares got 40%). Measured with color charts on the real passcode screen. To try another: ?dim=20 */
+const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 30))) / 100 || 0;
+/* The glass, from the same charts: a little lighter than what's behind it, and slightly more colorful */
+const LIFT = 32, COLOR = 1.075, GRAY = .955;
 $('dark').style.opacity = DIM;
 function paint() {
   const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
@@ -266,7 +268,7 @@ function paint() {
   const u = Math.min(W / L.W, H / L.H), left = (W - L.W * u) / 2, top = (H - L.H * u) / 2, R = L.r * u;
   const glass = $('glass'), out = glass.getContext('2d');
   glass.width = Math.round(L.W * u); glass.height = Math.round(L.H * u);
-  const reach = Math.ceil(R) + 2, size = reach * 2;
+  const reach = Math.ceil(R) + 2, size = reach * 2, behind = [0, 0, 0];
   for (const k of KEYS) {
     const cx = k.x * u, cy = k.y * u, x0 = Math.round(cx) - reach, y0 = Math.round(cy) - reach, tile = out.createImageData(size, size), d = tile.data;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -277,10 +279,9 @@ function paint() {
       const ix = sx | 0, iy = sy | 0, fx = sx - ix, fy = sy - iy, p = (iy * W + ix) * 4, q = p + W * 4, i = (y * size + x) * 4;
       const shine = part > .87 ? read(SHINE, part) * (dy / r) ** 2 : 0;
       const line = Math.max(0, 1 - Math.abs(r - (R - .25 * u)) / (.45 * u)) * .5;   /* thin dark outline */
-      for (let z = 0; z < 3; z++) {
-        const c = (src[p + z] * (1 - fx) + src[p + 4 + z] * fx) * (1 - fy) + (src[q + z] * (1 - fx) + src[q + 4 + z] * fx) * fy;
-        d[i + z] = (c * (1 - DIM) + LIFT[z] + shine) * (1 - line);
-      }
+      for (let z = 0; z < 3; z++) behind[z] = ((src[p + z] * (1 - fx) + src[p + 4 + z] * fx) * (1 - fy) + (src[q + z] * (1 - fx) + src[q + 4 + z] * fx) * fy) * (1 - DIM);
+      const gray = .2126 * behind[0] + .7152 * behind[1] + .0722 * behind[2];
+      for (let z = 0; z < 3; z++) d[i + z] = (gray * GRAY + (behind[z] - gray) * COLOR + LIFT + shine) * (1 - line);
       d[i + 3] = cover * 255;
     }
     out.putImageData(tile, x0, y0);
@@ -459,7 +460,7 @@ async function collect(trip) {
     const get = async name => { const r = await fetch(auto.got[name]); if (!r.ok) throw Error(r.status); return createImageBitmap(await r.blob()); };
     const clean = await get('clean.jpg');
     let full = null; if (auto.got['full.jpg']) try { full = await get('full.jpg'); } catch {}
-    const blob = await new Promise(done => combine(full, clean).toBlob(done, 'image/jpeg', .95));
+    const blob = await new Promise(done => trueColors(combine(full, clean)).toBlob(done, 'image/jpeg', .95));
     await useWall(blob);
     if (fresh) { store('wallpaper', null); auto.shown = Object.values(auto.got); setTimeout(markUsed, 5000); }
     if ((waitingFor() || {}).code === trip.code) store('trip', null);
@@ -635,17 +636,58 @@ async function askFlux(cut) {
   const text = cut.c.toDataURL('image/jpeg', .95);
   return fetch(`${photo.worker}/?maker=flux`, { method: 'POST', body: text.slice(text.indexOf(',') + 1), headers: { 'Content-Type': 'text/plain', 'X-Pass': options.get('code') || '' }, signal: AbortSignal.timeout(120e3) });
 }
+/* The Get Wallpaper action hands over a copy with slightly darker colors, more so near the top. This undoes it.
+   TRUE: [color in the copy, color in the real wallpaper]. Measured with a color chart, and checked on another wallpaper */
+const TRUE = [[0, 0], [10, 8.2], [18, 17.2], [27, 28.4], [38, 42.1], [53, 61.1], [70, 79.3], [92, 104.3], [116, 127.9], [142, 152.6], [168, 179.1], [195, 203.4], [220, 226.1], [238, 242.3], [255, 255]];
+function trueColors(c) {
+  const g = c.getContext('2d'), { width: W, height: H } = c, img = g.getImageData(0, 0, W, H), d = img.data, row = new Float32Array(256);
+  for (let y = 0; y < H; y++) {
+    const shade = 30 * Math.max(0, 1 - y / H * 844 / 800);
+    for (let v = 0; v < 256; v++) row[v] = read(TRUE, Math.min(255, v + shade * (v / 255) ** 2));
+    for (let k = y * W * 4, end = k + W * 4; k < end; k += 4) { const grain = Math.random() - .5; d[k] = row[d[k]] + grain; d[k + 1] = row[d[k + 1]] + grain; d[k + 2] = row[d[k + 2]] + grain; }   /* the grain keeps soft color changes smooth */
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+/* Flux changes the colors a little. This works out how, from everything around the clock, and gives back what to add to each pixel:
+   first one rule for the whole part, then what's still left in each area */
+function colorFix(before, d, W, h, H) {
+  const step = 6, stop = Math.max(.27 * H, h - .07 * H), clock = (x, r) => x > .12 * W && x < .88 * W && r > .07 * H && r < stop, spots = [];
+  for (let r = 2; r < h; r += step) for (let x = 2; x < W; x += step) if (!clock(x, r)) { const k = (r * W + x) * 4; spots.push([x, r, d[k], d[k + 1], d[k + 2], before[k], before[k + 1], before[k + 2]]); }
+  const start = [0, 1, 2].map(z => spots.map(s => s[5 + z] - s[2 + z]).sort((a, b) => a - b)[spots.length >> 1] || 0);
+  let rule = start.map((v, z) => [0, 1, 2, 3].map(i => i === 3 ? v : +(i === z)));
+  const use = (m, r, g, b) => m[0] * r + m[1] * g + m[2] * b + m[3];
+  const trust = s => { let far = 0; for (let z = 0; z < 3; z++) far = Math.max(far, Math.abs(s[5 + z] - use(rule[z], s[2], s[3], s[4]))); return Math.exp(-((far / 8) ** 2)); };   /* text and edges don't count */
+  for (let n = 0; n < 4; n++) {
+    const A = [0, 1, 2, 3].map(() => [0, 0, 0, 0]), B = [0, 1, 2].map(() => [0, 0, 0, 0]);
+    for (const s of spots) { const w = trust(s), v = [s[2], s[3], s[4], 1]; for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) A[i][j] += w * v[i] * v[j]; for (let z = 0; z < 3; z++) B[z][i] += w * v[i] * s[5 + z]; } }
+    const hold = [3e4, 3e4, 3e4, 1].map(v => v * spots.length * .003);   /* with few colors to go by: stay close to no change */
+    rule = B.map((b, z) => {
+      const M = A.map((a, i) => [...a.map((v, j) => v + (i === j ? hold[i] : 0)), b[i] + hold[i] * (i === 3 ? start[z] : +(i === z))]);
+      for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) if (k !== i) { const f = M[k][i] / M[i][i]; for (let j = i; j < 5; j++) M[k][j] -= f * M[i][j]; }
+      return M.map((a, i) => a[4] / a[i]);
+    });
+  }
+  const cell = W / 26, nx = 28, ny = Math.ceil(h / cell) + 2, sum = [0, 1, 2, 3].map(() => new Float32Array(nx * ny));
+  for (const s of spots) { const w = trust(s), at = Math.round(s[1] / cell) * nx + Math.round(s[0] / cell); for (let z = 0; z < 3; z++) sum[z][at] += w * (s[5 + z] - use(rule[z], s[2], s[3], s[4])); sum[3][at] += w; }
+  const soft = sum.map(a => { for (const [dx, dy] of [[1, 0], [0, 1]]) { const b = new Float32Array(a.length); for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) for (let n = -3; n <= 3; n++) { const X = x + n * dx, Y = y + n * dy; if (X >= 0 && Y >= 0 && X < nx && Y < ny) b[y * nx + x] += a[Y * nx + X] * Math.exp(-n * n / 2); } a = b; } return a; });
+  const left = [0, 1, 2].map(z => soft[z].map((v, i) => v / (soft[3][i] + 3)));
+  return (x, r, z, R, G, B) => {
+    const X = x / cell, Y = r / cell, i = X | 0, j = Y | 0, a = X - i, b = Y - j, p = j * nx + i, m = left[z];
+    const more = use(rule[z], R, G, B) - (z ? z === 1 ? G : B : R) + (m[p] * (1 - a) + m[p + 1] * a) * (1 - b) + (m[p + nx] * (1 - a) + m[p + nx + 1] * a) * b;
+    return Math.max(-20, Math.min(20, more));
+  };
+}
 /* Puts the clean part back. Its colors are matched to the original, and the bottom edge fades, so there is no line */
 function joinClock(full, cut, clean) {
   const { W, H, y, h } = cut, band = Math.round(FADE * H), before = cut.c.getContext('2d').getImageData(0, 0, W, h).data;
   const part = document.createElement('canvas'), p = part.getContext('2d', { willReadFrequently: true });
   part.width = W; part.height = h; p.imageSmoothingQuality = 'high'; p.drawImage(clean, 0, 0, W, h);
   const img = p.getImageData(0, 0, W, h), d = img.data;
-  const off = from => [0, 1, 2].map(z => { const v = []; for (let r = from; r < from + band; r += 3) for (let x = 0; x < W; x += 7) { const k = (r * W + x) * 4 + z; v.push(before[k] - d[k]); } const m = v.sort((a, b) => a - b)[v.length >> 1]; return Math.max(-10, Math.min(10, m)); });
-  const top = off(0), low = off(h - band);
+  const fix = colorFix(before, d, W, h, H);
   for (let r = 0; r < h; r++) {
-    const t = r / h, e = Math.min(1, y ? (r + .5) / band : 1, (h - r - .5) / band), alpha = 255 * e * e * (3 - 2 * e), fix = top.map((v, z) => v + (low[z] - v) * t);
-    for (let k = r * W * 4, end = k + W * 4; k < end; k += 4) { d[k] += fix[0]; d[k + 1] += fix[1]; d[k + 2] += fix[2]; d[k + 3] = alpha; }
+    const e = Math.min(1, y ? (r + .5) / band : 1, (h - r - .5) / band), alpha = 255 * e * e * (3 - 2 * e);
+    for (let x = 0, k = r * W * 4; x < W; x++, k += 4) { const R = d[k], G = d[k + 1], B = d[k + 2]; d[k] = R + fix(x, r, 0, R, G, B); d[k + 1] = G + fix(x, r, 1, R, G, B); d[k + 2] = B + fix(x, r, 2, R, G, B); d[k + 3] = alpha; }
   }
   p.putImageData(img, 0, 0);
   const all = document.createElement('canvas'), g = all.getContext('2d'); all.width = W; all.height = H;
@@ -668,7 +710,7 @@ async function cleanPhoto(file) {
       if (!r) throw Error(problem);
       if (!r.ok) { problem = (await r.json()).error || 'Error ' + r.status; throw Error(problem); }
       problem = 'Couldn\'t open the clean picture. Try again';
-      await showWall(joinClock(full, cut, await loadPicture(await r.blob())).toDataURL('image/jpeg', .95));
+      await showWall(trueColors(joinClock(full, cut, await loadPicture(await r.blob()))).toDataURL('image/jpeg', .95));
       return finishPhoto();
     }
     const c = document.createElement('canvas');
@@ -683,7 +725,7 @@ async function cleanPhoto(file) {
     problem = 'Couldn\'t open the clean picture. Try again';
     const bytes = Uint8Array.from(atob(answer.data[0].b64_json), x => x.charCodeAt(0));
     const clean = await loadPicture(new Blob([bytes], { type: 'image/jpeg' }));
-    await showWall(combine(full, clean).toDataURL('image/jpeg', .95));
+    await showWall(trueColors(combine(full, clean)).toDataURL('image/jpeg', .95));
     finishPhoto();
   } catch { complain(problem); } finally { photo.busy = false; }
 }
