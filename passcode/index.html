@@ -91,7 +91,8 @@ const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => ({ n }));   /* build() fill
 /* ---- Words. Thickness and size were measured on the real screen. The spacing is adjusted until each word is as wide as the real one ---- */
 const pen = document.createElement('canvas').getContext('2d'), FONT = '-apple-system,"SF Pro Text","Segoe UI",sans-serif';
 const inkWidth = (text, size, weight) => { pen.font = `${weight} ${size * 10}px ${FONT}`; const m = pen.measureText(text); return (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 10; };
-function word(text, x, baseline, size, weights, width) {
+function word(text, x, baseline, size, weights, width, most) {
+  if (most && !width) size *= Math.min(1, most / inkWidth(text, size, weights[0]));
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
   let weight = weights[0], gap = 0;
   if (width) {
@@ -111,19 +112,97 @@ for (const k of KEYS) {
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => light(k, false));
   hold(b, b, press);
 }
+/* ---- Language. Apple's own words from iOS 27: title, reason with Face ID, reason with Touch ID, Emergency, Cancel, Delete.
+   It follows the phone. To try one: ?lang=de ---- */
+const WORDS = {
+  'ar': ["أدخل رمز الدخول", "مطلوب رمز الدخول\nلتمكين بصمة الوجه", "مطلوب رمز الدخول الخاص بك\nلتمكين بصمة الإصبع", "الطوارئ", "إلغاء", "حذف"],
+  'bg': ["Въведете код", "Изисква се вашият код,\nза да активирате Face ID", "Изисква се вашият код,\nза да активирате Touch ID", "Спешен случай", "Отказ", "Изтрий"],
+  'bn': ["পাসকোড লিখুন", "Face ID সক্রিয় করতে\nআপনার পাসকোড লাগবে।", "Touch ID-টি সক্রিয় করতে\nআপনার পাসকোড লাগবে।", "ইমার্জেন্সি", "বাতিল করুন", "ডিলিট করুন"],
+  'ca': ["Introdueix el codi.", "Cal el codi per activar el Face ID.", "Cal el codi per activar el Touch ID.", "Emergència", "Cancel·la", "Esborra"],
+  'cs': ["Zadejte kód", "Pro zapnutí funkce Face ID\nje vyžadován kód", "Pro zapnutí funkce Touch ID\nje vyžadován kód", "Krizová situace", "Zrušit", "Smazat"],
+  'da': ["Skriv kode", "Din kode kræves\nfor at slå Face ID til", "Din kode kræves\nfor at slå Touch ID til", "Nødsituation", "Annuller", "Slet"],
+  'de': ["Code eingeben", "Zum Aktivieren von Face ID\nwird dein Code benötigt", "Dein Code wird benötigt,\num Touch ID zu aktivieren", "Notfall", "Abbrechen", "Löschen"],
+  'el': ["Εισαγωγή κωδικού", "Απαιτείται ο κωδικός σας\nγια ενεργοποίηση του Face ID", "Απαιτείται ο κωδικός σας\nγια ενεργοποίηση του Touch ID", "Επείγον", "Ακύρωση", "Διαγραφή"],
+  'en': ["Enter Passcode", "Your passcode is required\nto enable Face ID", "Your passcode is required\nto enable Touch ID", "Emergency", "Cancel", "Delete"],
+  'es': ["Introduce el código de desbloqueo", "Para activar Face ID, debes\nintroducir el código.", "Para activar Touch ID, debes\nintroducir el código.", "SOS", "Cancelar", "Borrar"],
+  'es-419': ["Ingresa el código", "Se requiere tu código\npara activar Face ID", "Se requiere tu código\npara activar Touch ID", "Emergencia", "Cancelar", "Eliminar"],
+  'fi': ["Syötä pääsykoodi", "Face ID:n käyttöönotto\nvaatii pääsykoodin", "Touch ID:n käyttöönotto\nvaatii pääsykoodin", "Hätätilanne", "Kumoa", "Poista"],
+  'fr': ["Saisissez le code", "Votre code est requis\npour activer Face ID.", "Votre code est requis\npour activer Touch ID.", "Urgence", "Annuler", "Effacer"],
+  'fr-CA': ["Entrer le code", "Votre code est requis\npour activer Face ID", "Votre code est requis\npour activer Touch ID", "Urgence", "Annuler", "Effacer"],
+  'gu': ["પાસકોડ એંટર કરો", "Face ID સક્ષમ કરવા માટે\nતમારા પાસકોડની જરૂર છે", "Touch ID સક્ષમ કરવા માટે\nતમારા પાસકોડની જરૂર છે", "આપાતકાલીન", "રદ કરો", "ડિલીટ કરો"],
+  'he': ["יש להזין את קוד הגישה", "הפעלת Face ID מחייבת שימוש\nבקוד הגישה שלך", "הפעלת Touch ID מחייבת שימוש\nבקוד הגישה שלך", "שיחת חירום", "ביטול", "מחיקה"],
+  'hi': ["पासकोड दर्ज करें", "Face ID सक्षम करने के लिए\nआपका पासकोड आवश्यक है", "Touch ID सक्षम करने के लिए\nआपका पासकोड आवश्यक है", "आपातकालीन", "रद्द करें", "डिलीट करें"],
+  'hr': ["Unesite šifru", "Vaša šifra potrebna je\nza omogućavanje Face ID-ja", "Vaša je šifra potrebna\nza omogućavanje Touch ID-ja", "Hitan slučaj", "Poništi", "Obriši"],
+  'hu': ["Jelkód megadása", "Meg kell adnia a jelkódját\na Face ID engedélyezéséhez", "Meg kell adnia a jelkódját\na Touch ID engedélyezéséhez", "Vészhelyzet", "Mégsem", "Törlés"],
+  'id': ["Masukkan Kode Sandi", "Kode sandi Anda diperlukan\nuntuk mengaktifkan Face ID", "Kode sandi Anda diperlukan\nuntuk mengaktifkan Touch ID", "Darurat", "Batalkan", "Hapus"],
+  'it': ["Inserisci codice", "Per abilitare Face ID,\nè richiesto il codice.", "Per abilitare Touch ID,\nè richiesto il codice", "Emergenza", "Annulla", "Elimina"],
+  'ja': ["パスコードを入力", "Face IDをオンにするには\nパスコードが必要です", "Touch IDをオンにするには\nパスコードが必要です", "緊急", "キャンセル", "削除"],
+  'kk': ["Құпиякодты енгізу", "Face ID функциясын қосу үшін\nқұпиякод қажет", "Touch ID функциясын қосу үшін\nқұпиякод қажет", "SOS", "Бас тарту", "Жою"],
+  'kn': ["ಪಾಸ್‌ಕೋಡ್ ನಮೂದಿಸಿ", "Face IDಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಲು\nನಿಮ್ಮ ಪಾಸ್‌ಕೋಡ್‌ನ ಅಗತ್ಯವಿದೆ", "Touch IDಯನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಲು\nನಿಮ್ಮ ಪಾಸ್‌ಕೋಡ್‌ನ ಅಗತ್ಯವಿದೆ", "ತುರ್ತು", "ರದ್ದು", "ಡಿಲೀಟ್ ಮಾಡಿ"],
+  'ko': ["암호 입력", "Face ID를 활성화하려면\n사용자 암호가 필요합니다.", "Touch ID를 활성화하려면\n사용자 암호가 필요합니다.", "긴급 상황", "취소", "삭제"],
+  'lt': ["Įveskite prieigos kodą", "Norint įjungti „Face ID“,\nreikalingas prieigos kodas", "Norint įjungti „Touch ID“,\nreikalingas prieigos kodas", "Pagalba", "Atšaukti", "Trinti"],
+  'ml': ["പാസ്കോഡ് നൽകൂ", "Face ID എനേബിൾ ചെയ്യാൻ\nനിങ്ങളുടെ പാസ്കോഡ് ആവശ്യമാണ്", "Touch ID എനേബിൾ ചെയ്യാൻ നിങ്ങളുടെ\nപാസ്കോഡ് ആവശ്യമാണ്", "അടിയന്തരഘട്ടം", "റദ്ദാക്കൂ", "ഡിലീറ്റ്"],
+  'mr': ["पासकोड प्रविष्ट करा", "Face ID एनेबल करण्यासाठी\nतुमच्या पासकोडची आवश्यकता आहे", "Touch ID एनेबल करण्यासाठी\nतुमच्या पासकोडची आवश्यकता आहे", "आपत्कालीन", "रद्द करा", "हटवा"],
+  'ms': ["Masukkan Kod Laluan", "Kod laluan anda diperlukan\nuntuk mendayakan Face ID", "Kod laluan anda diperlukan\nuntuk mendayakan Touch ID", "Kecemasan", "Batal", "Padam"],
+  'nl': ["Voer toegangscode in", "Je toegangscode is vereist\nom Face ID in te schakelen", "Je toegangscode is vereist\nom Touch ID in te schakelen", "Noodgeval", "Annuleer", "Verwijder"],
+  'no': ["Oppgi kode", "Koden kreves for å\naktivere Face ID", "Koden kreves for å\naktivere Touch ID", "Nødssituasjon", "Avbryt", "Slett"],
+  'or': ["ପାସ୍‌କୋଡ୍ ଲେଖନ୍ତୁ", "Face ID ସକ୍ଷମ କରିବାକୁ ଆପଣଙ୍କ ପାସ୍‌କୋଡ୍ ଆବଶ୍ୟକ", "Touch ID ସକ୍ଷମ କରିବାକୁ\nଆପଣଙ୍କ ପାସ୍‌କୋଡ୍‌ର ଆବଶ୍ୟକତା ଅଛି", "ଜରୁରୀକାଳୀନ ପରିସ୍ଥିତି", "ବାତିଲ୍ କରନ୍ତୁ", "ଡିଲୀଟ୍ କରନ୍ତୁ"],
+  'pa': ["ਪਾਸਕੋਡ ਭਰੋ", "Face ID ਨੂੰ ਸਮਰੱਥ ਕਰਨ ਲਈ\nਤੁਹਾਡੇ ਪਾਸਕੋਡ ਦੀ ਲੋੜ ਹੈ", "Touch ID ਨੂੰ ਸਮਰੱਥ ਕਰਨ ਲਈ\nਤੁਹਾਡਾ ਪਾਸਕੋਡ ਲੋੜੀਂਦਾ ਹੈ", "ਐਮਰਜੈਂਸੀ", "ਰੱਦ ਕਰੋ", "ਡਿਲੀਟ ਕਰੋ"],
+  'pl': ["Podaj kod", "Włączenie Face ID wymaga\npodania kodu", "Włączenie Touch ID wymaga\npodania kodu.", "Alarmowe", "Anuluj", "Usuń"],
+  'pt-BR': ["Digite o Código", "É preciso digitar o seu código\npara ativar o Face ID", "É preciso digitar o seu código\npara ativar o Touch ID", "Emergência", "Cancelar", "Apagar"],
+  'pt-PT': ["Digite o código", "O seu código é necessário\npara ativar Face ID.", "O seu código é necessário\npara ativar Touch ID.", "Emergência", "Cancelar", "Apagar"],
+  'ro': ["Introduceți codul", "Pentru a activa Face ID\neste necesar codul de acces", "Pentru a activa Touch ID\neste necesar codul de acces", "Urgență", "Anulați", "Ștergeți"],
+  'ru': ["Введите код‑пароль", "Для активации Face ID\nвведите код‑пароль", "Для активации Touch ID\nвведите код‑пароль", "SOS", "Отменить", "Удалить"],
+  'sk': ["Zadajte kód", "Zapnutie funkcie Face ID vyžaduje váš kód", "Zapnutie funkcie Touch ID vyžaduje váš kód", "SOS", "Zrušiť", "Vymazať"],
+  'sl': ["Vnesite kodo za dostop", "Za omogočanje funkcije Face ID\nje potrebna koda za dostop", "Za omogočanje Touch ID\nje potrebna koda za dostop", "V sili", "Prekliči", "Izbriši"],
+  'sv': ["Ange lösenkod", "Din lösenkod krävs för att\naktivera Face ID", "Din lösenkod krävs för att\naktivera Touch ID", "Nödsituation", "Avbryt", "Radera"],
+  'ta': ["பாஸ்கோடை உள்ளிடவும்", "Face IDஐச் செயல்படுத்த\nஉங்கள் பாஸ்கோடு அவசியம்", "Touch IDஐச் செயல்படுத்த\nஉங்கள் பாஸ்கோடு தேவை", "அவசரநிலை", "ரத்துசெய்", "நீக்கு"],
+  'te': ["పాస్‌కోడ్‌ను నమోదు చేయండి", "Face IDని ఎనేబల్ చేయడానికి\nమీ పాస్‌కోడ్ అవసరం", "Touch IDని ఎనేబల్ చేయడానికి\nమీ పాస్‌కోడ్ అవసరం", "అత్యవసరం", "రద్దు", "డిలీట్"],
+  'th': ["ป้อนรหัส", "ต้องใช้รหัสของคุณ\nเพื่อเปิดใช้งาน Face ID", "ต้องใช้รหัสของคุณ\nเพื่อเปิดใช้งาน Touch ID", "ฉุกเฉิน", "ยกเลิก", "ลบ"],
+  'tr': ["Parolayı Girin", "Face ID’yi etkinleştirmek\niçin parolanız gerekiyor", "Touch ID’yi etkinleştirmek\niçin parolanız gerekiyor", "Acil Durum", "Vazgeç", "Sil"],
+  'uk': ["Введіть код допуску", "Щоб увімкнути Face ID,\nпотрібен код допуску", "Щоб увімкнути Touch ID,\nпотрібний код допуску", "Екстрено", "Скасувати", "Видалити"],
+  'ur': ["پاس کوڈ درج کریں", "‏⁨Face ID⁩ فعال کرنے کے لیے\nآپ کا پاس کوڈ مطلوب ہے", "‏⁨Touch ID⁩ فعال کرنے کے لیے\nآپ کا پاس کوڈ مطلوب ہے", "ایمرجنسی", "منسوخ کریں", "حذف کریں"],
+  'vi': ["Nhập mật mã", "Bạn phải nhập mật mã\nđể bật Face ID", "Bạn phải nhập mật mã\nđể bật Touch ID", "Khẩn cấp", "Hủy", "Xóa"],
+  'zh-CN': ["输入密码", "需要密码以启用面容ID", "需要密码以启用触控ID", "紧急情况", "取消", "删除"],
+  'zh-HK': ["輸入密碼", "啟用Face ID需要你的密碼", "啟用Touch ID需要你的密碼", "緊急求助", "取消", "刪除"],
+  'zh-TW': ["輸入密碼", "需要你的密碼才能啟用\nFace ID", "需要你的密碼才能啟用\nTouch ID", "緊急服務", "取消", "刪除"],
+};
+const RIGHT_TO_LEFT = ['ar', 'he', 'ur'];
+function findLanguage(list) {   /* the first language of the phone that iOS has words for */
+  for (const tag of list) {
+    const parts = String(tag || '').replace(/_/g, '-').toLowerCase().split('-'), has = p => parts.includes(p);
+    const main = { nb: 'no', nn: 'no', iw: 'he', in: 'id', yue: 'zh' }[parts[0]] || parts[0];
+    let found = main;
+    if (main === 'zh') found = has('hans') ? 'zh-CN' : has('hk') || has('mo') || parts[0] === 'yue' ? 'zh-HK' : has('tw') || has('hant') ? 'zh-TW' : 'zh-CN';
+    if (main === 'pt') found = parts.length === 1 || has('br') ? 'pt-BR' : 'pt-PT';
+    if (main === 'es') found = parts.length === 1 || parts.slice(1).includes('es') ? 'es' : 'es-419';
+    if (main === 'fr') found = has('ca') ? 'fr-CA' : 'fr';
+    if (WORDS[found]) return found;
+  }
+  return 'en';
+}
+let language = findLanguage(options.get('lang') ? [options.get('lang')] : navigator.languages || [navigator.language]);
+function useLanguage(list) {
+  if (options.get('lang') || !Array.isArray(list) || !list.length) return;
+  const found = findLanguage(list);
+  if (found !== language) { language = found; if (L) build(L.size); }
+}
 let emergencyWord, cancelWord, deleteWord;
 /* Puts everything in place for one iPhone model */
 function build(size) {
   L = layout(size);
+  const say = WORDS[language], english = language === 'en', touch = size === '375x667';   /* phones with a Home button have Touch ID */
+  const reason = say[touch ? 2 : 1].split('\n');
+  if (reason.length === 1 && !touch) L.dots -= 9;   /* one line instead of two: still centered above the buttons */
+  document.documentElement.lang = language;   /* picks the right shapes for Chinese and Japanese */
+  $('words').style.direction = RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr';
   const style = document.documentElement.style, z = L.r / 38.8;
   for (const [name, v] of [['--W', L.W], ['--H', L.H], ['--key', L.r * 2], ['--dots', L.dots], ['--side', L.side]]) style.setProperty(name, v);
   $('words').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
   for (const old of $('words').querySelectorAll('text, .label')) old.remove();
   const mid = L.W / 2;
-  const touch = size === '375x667';   /* phones with a Home button have Touch ID */
-  word('Enter Passcode', mid, L.dots - 72.4, 22, [500], 152.4);
-  word('Your passcode is required', mid, L.dots - 48.6, 15, [500], 182.8);
-  word(touch ? 'to enable Touch ID' : 'to enable Face ID', mid, L.dots - 30.5, 15, [500], touch ? 0 : 121.1);
+  word(say[0], mid, L.dots - 36.2 - 18.1 * reason.length, 22, [500], english ? 152.4 : 0, L.W - 40);
+  reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? [182.8, touch ? 0 : 121.1][i] : 0, L.W - 40));
   KEYS.forEach((k, i) => {
     k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
     k.label = document.createElementNS('http://www.w3.org/2000/svg', 'g'); k.label.setAttribute('class', 'label'); $('words').append(k.label);
@@ -131,10 +210,11 @@ function build(size) {
     if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 10.2 * z, [700], LETTERS[k.n][1] * z));
     k.button.style.left = `calc(${k.x - L.r} * var(--u))`; k.button.style.top = `calc(${k.y - L.r} * var(--u))`;
   });
-  const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3;
-  emergencyWord = word('Emergency', left, y, 17.25, [500], 89.5);
-  cancelWord = word('Cancel', right, y, 17.25, [500], 53.4); deleteWord = word('Delete', right, y, 17.25, [500], 0);
-  deleteWord.style.fontWeight = cancelWord.style.fontWeight; deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
+  const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3, room = Math.min(2 * left - 16, right - left - 12);   /* long words get smaller instead of running off the screen */
+  emergencyWord = word(say[3], left, y, 17.25, [500], english ? 89.5 : 0, room);
+  cancelWord = word(say[4], right, y, 17.25, [500], english ? 53.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
+  if (english) deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
+  $('title').setAttribute('aria-label', say[0]); $('emergency').setAttribute('aria-label', say[3]);
   $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
   $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * 37}" cy="${L.dots}" r="5.9"/>`).join('');
   draw();
@@ -254,7 +334,7 @@ var count = 0, busy = false, canClose = false;
 function draw() {
   [...$('dots').children].forEach((dot, i) => dot.classList.toggle('on', i < count));
   cancelWord.style.display = count ? 'none' : ''; deleteWord.style.display = count ? '' : 'none';
-  $('cancel').setAttribute('aria-label', count ? 'Delete' : 'Cancel');
+  $('cancel').setAttribute('aria-label', WORDS[language][count ? 5 : 4]);
 }
 function press() {
   if (busy) return;
@@ -631,6 +711,7 @@ addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = le
   let caps = null; try { caps = await Aura.capabilities(); } catch {}
   if (!caps || !caps.appClip) return;
   canClose = !!caps.quit;
+  Aura.deviceInfo?.().then(info => useLanguage(info?.locale?.languages)).catch(() => {});   /* the phone's own list, in case the page sees another one */
   try { await Aura.orientation.lock('portrait'); } catch {}
   try { await Aura.systemGestures.defer(['top', 'left', 'right']); } catch {}
   startAuto();
