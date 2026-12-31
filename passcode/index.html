@@ -207,7 +207,7 @@ function paint() {
 /* ---- A pressed button grows and lights up, number and letters included, then settles back. Measured in the same video as the unlocking ---- */
 const GROW = .18, GLOW = .3;
 /* It moves like a spring: a little past full size, then back. Higher SPEED is quicker, lower CALM is bouncier (1 = no bounce) */
-const SPEED = 17.5, CALM = .55, SHORTEST = 200;
+const SPEED = 24, CALM = .55, SHORTEST = 160;
 const keyCopy = document.createElement('canvas');
 function drawKey(k) {
   const { tile, x0, y0, cx, cy, R } = k.glass, g = $('glass').getContext('2d'), p = k.lit || 0, s = 1 + GROW * p, far = Math.ceil(R * (1 + GROW * 1.15)) + 2;
@@ -220,7 +220,7 @@ function drawKey(k) {
 }
 let lastFrame = 0;
 function light(k, on) {
-  if (on) { k.held = true; k.since = performance.now(); k.dip = k.lit > .4; if (k.dip) k.speed = Math.min(k.speed, -12); } else k.held = false;   /* tapped again while still lit: go down first, so every tap shows */
+  if (on) { k.held = true; k.since = performance.now(); k.dip = k.lit > .4; if (k.dip) k.speed = Math.min(k.speed, -16); } else k.held = false;   /* tapped again while still lit: go down first, so every tap shows */
   if (!lastFrame && (on || k.lit)) { lastFrame = performance.now(); requestAnimationFrame(glow); }
 }
 function glow() {
