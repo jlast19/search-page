@@ -525,7 +525,9 @@ async function cleanPhoto(file) {
     const full = await loadPicture(file);
     if (photo.flux) {
       problem = 'Couldn\'t reach Cloudflare. Try again';
-      const cut = cutClock(full, job ? job.cut : CUT[1]), r = job ? await early : await askFlux(cut);
+      const cut = cutClock(full, job ? job.cut : CUT[1]);
+      let r = job ? await early : null;
+      if (!r || r.status === 404) r = await askFlux(cut);   /* the Worker didn't start it */
       if (!r) throw Error(problem);
       if (!r.ok) { problem = (await r.json()).error || 'Error ' + r.status; throw Error(problem); }
       problem = 'Couldn\'t open the clean picture. Try again';
