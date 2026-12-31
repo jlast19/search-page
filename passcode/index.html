@@ -708,23 +708,9 @@ function startAuto() {
 document.addEventListener('visibilitychange', () => { if (!auto.on) return; if (document.hidden) { stopListening(); leftToAdd = isAdding(); } else cameBack(); });
 addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = leftToAdd || isAdding(); cameBack(); } });
 
-/* ---- App Clip: check it can close, keep it upright, and hold back the swipes that leave it ----
-   iOS gives the first swipe from an edge to the page and only acts on a second one right after it (it can't be blocked completely).
-   So after every swipe the hold is let go and set again, which should make the next swipe a first one again. */
-let holding = false;
-async function holdEdges(again) {
-  if (holding) return;
-  holding = true;
-  try { if (again) await Aura.systemGestures.allow(); } catch {}
-  try { await Aura.systemGestures.defer('all'); } catch {}
-  holding = false;
-}
-function watchEdges() {
-  const EDGE = 40, from = new Map();   /* swipes that began at an edge */
-  addEventListener('pointerdown', e => { if (e.clientY > innerHeight - EDGE || e.clientY < EDGE || e.clientX < 20 || e.clientX > innerWidth - 20) from.set(e.pointerId, 1); }, true);
-  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (from.delete(e.pointerId)) holdEdges(true); }, true);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) holdEdges(); });
-}
+/* ---- App Clip: check it can close and keep it upright ----
+   Edge swipes: Aura.systemGestures is left alone on purpose. By default the App Clip holds back the first swipe from every edge,
+   and turning that off and on again after a swipe didn't help. ---- */
 (async () => {
   if (!window.Aura) return;
   let caps = null; try { caps = await Aura.capabilities(); } catch {}
@@ -732,7 +718,6 @@ function watchEdges() {
   canClose = !!caps.quit;
   Aura.deviceInfo?.().then(info => useLanguage(info?.locale?.languages)).catch(() => {});   /* the phone's own list, in case the page sees another one */
   try { await Aura.orientation.lock('portrait'); } catch {}
-  await holdEdges(); watchEdges();
   startAuto();
 })();
 </script>
