@@ -206,31 +206,38 @@ function paint() {
 }
 /* ---- A pressed button grows and lights up, number and letters included, then settles back. Measured in the same video as the unlocking ---- */
 const GROW = .18, GLOW = .3;
+/* It moves like a spring: a little past full size, then back. Higher SPEED is quicker, lower CALM is bouncier (1 = no bounce) */
+const SPEED = 17.5, CALM = .55, SHORTEST = 200;
 const keyCopy = document.createElement('canvas');
 function drawKey(k) {
-  const { tile, x0, y0, cx, cy, R } = k.glass, g = $('glass').getContext('2d'), p = k.lit || 0, s = 1 + GROW * p, far = Math.ceil(R * (1 + GROW)) + 2;
+  const { tile, x0, y0, cx, cy, R } = k.glass, g = $('glass').getContext('2d'), p = k.lit || 0, s = 1 + GROW * p, far = Math.ceil(R * (1 + GROW * 1.15)) + 2;
   g.clearRect(Math.round(cx) - far, Math.round(cy) - far, far * 2, far * 2);
   if (!p) { g.putImageData(tile, x0, y0); k.label.removeAttribute('transform'); return; }   /* at rest: exactly as painted */
   keyCopy.width = tile.width; keyCopy.height = tile.height; keyCopy.getContext('2d').putImageData(tile, 0, 0);
   g.save(); g.translate(cx, cy); g.scale(s, s); g.drawImage(keyCopy, x0 - cx, y0 - cy);
-  g.fillStyle = `rgba(255,255,255,${GLOW * p})`; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
+  g.fillStyle = `rgba(255,255,255,${GLOW * Math.max(0, Math.min(1, p))})`; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
   k.label.setAttribute('transform', `translate(${k.x} ${k.y}) scale(${s}) translate(${-k.x} ${-k.y})`);
 }
 let lastFrame = 0;
 function light(k, on) {
-  if (on) { k.held = true; k.since = performance.now(); k.dip = k.lit > .4; } else k.held = false;   /* tapped again while still lit: go down first, so every tap shows */
+  if (on) { k.held = true; k.since = performance.now(); k.dip = k.lit > .4; if (k.dip) k.speed = Math.min(k.speed, -12); } else k.held = false;   /* tapped again while still lit: go down first, so every tap shows */
   if (!lastFrame && (on || k.lit)) { lastFrame = performance.now(); requestAnimationFrame(glow); }
 }
 function glow() {
   const now = performance.now(), dt = Math.min(50, now - lastFrame); lastFrame = now;
   let more = false;
   for (const k of KEYS) {
-    if (k.dip) { k.lit = Math.max(.25, k.lit - dt / 60); if (k.lit === .25) { k.dip = false; k.since = now; } drawKey(k); more = true; continue; }
-    if (!k.held && !k.lit && !(now - k.since < 160)) continue;
-    const up = k.held || now - k.since < 160;   /* even the shortest tap grows all the way */
-    k.lit = up ? (k.lit || 0) + (1 - (k.lit || 0)) * (1 - Math.exp(-dt / 50)) : Math.max(0, k.lit - dt / 110);
-    if (up && k.lit > .995) k.lit = 1;
-    drawKey(k); if (up || k.lit) more = true;   /* up: the first frame can come so soon that nothing has changed yet */
+    const on = () => !k.dip && (k.held || now - k.since < SHORTEST);   /* even the shortest tap grows all the way */
+    let lit = k.lit || 0, speed = k.speed || 0;
+    if (!k.dip && !on() && !lit && !speed) continue;
+    for (let left = dt; left > 0; left -= 4) {   /* small steps keep the spring steady when frames come late */
+      const step = Math.min(4, left) / 1000;
+      speed += (SPEED * SPEED * ((on() ? 1 : 0) - lit) - 2 * CALM * SPEED * speed) * step; lit += speed * step;
+      if (k.dip && lit <= .35) { k.dip = false; k.since = now; }
+    }
+    if (!on() && !k.dip && Math.abs(lit) < .004 && Math.abs(speed) < .08) lit = speed = 0;   /* at rest */
+    k.lit = lit; k.speed = speed;
+    drawKey(k); if (k.dip || on() || lit || speed) more = true;   /* on: the first frame can come so soon that nothing has changed yet */
   }
   if (more) requestAnimationFrame(glow); else lastFrame = 0;
 }
