@@ -550,9 +550,9 @@ async function cleanPhoto(file) {
     finishPhoto();
   } catch { complain(problem); } finally { photo.busy = false; }
 }
-/* One buzz of half a second, felt in the hand without looking */
+/* One buzz of a second with hard knocks on top: the buzz alone is already at full power, the knocks make it feel stronger */
 async function buzz() {
-  const events = [{ time: 0, duration: .5, intensity: 1, sharpness: .3 }];
+  const events = [{ time: 0, duration: 1, intensity: 1, sharpness: .5 }, ...[0, .2, .4, .6, .8].map(time => ({ time, intensity: 1, sharpness: .5 }))];
   try { await Aura.haptic({ type: 'pattern', events }); }
   catch { try { await Aura.haptic('notification', { style: 'success' }); } catch {} }
 }
