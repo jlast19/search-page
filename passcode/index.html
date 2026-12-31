@@ -206,8 +206,9 @@ function paint() {
 }
 /* ---- A pressed button grows and lights up, number and letters included, then settles back. Measured in the same video as the unlocking ---- */
 const GROW = .18, GLOW = .3;
-/* It moves like a spring: a little past full size, then back. Higher SPEED is quicker, lower CALM is bouncier (1 = no bounce) */
-const SPEED = 24, CALM = .55, SHORTEST = 160;
+/* It moves like a spring: a little past full size, then back. Higher SPEED is quicker, lower CALM is bouncier (1 = no bounce).
+   BOUNCE is the speed of the little bounce at the end */
+const SPEED = 24, BOUNCE = 19.5, CALM = .55, SHORTEST = 160;
 const keyCopy = document.createElement('canvas');
 function drawKey(k) {
   const { tile, x0, y0, cx, cy, R } = k.glass, g = $('glass').getContext('2d'), p = k.lit || 0, s = 1 + GROW * p, far = Math.ceil(R * (1 + GROW * 1.15)) + 2;
@@ -231,8 +232,11 @@ function glow() {
     let lit = k.lit || 0, speed = k.speed || 0;
     if (!k.dip && !on() && !lit && !speed) continue;
     for (let left = dt; left > 0; left -= 4) {   /* small steps keep the spring steady when frames come late */
-      const step = Math.min(4, left) / 1000;
-      speed += (SPEED * SPEED * ((on() ? 1 : 0) - lit) - 2 * CALM * SPEED * speed) * step; lit += speed * step;
+      const step = Math.min(4, left) / 1000, goal = on() ? 1 : 0;
+      if (k.goal !== goal) { k.goal = goal; k.past = false; }
+      if (!k.past && (goal ? lit >= 1 : lit <= 0)) { k.past = true; speed *= BOUNCE / SPEED; }   /* from here on it only settles: slower, but just as far */
+      const pace = k.past ? BOUNCE : SPEED;
+      speed += (pace * pace * (goal - lit) - 2 * CALM * pace * speed) * step; lit += speed * step;
       if (k.dip && lit <= .35) { k.dip = false; k.since = now; }
     }
     if (!on() && !k.dip && Math.abs(lit) < .004 && Math.abs(speed) < .08) lit = speed = 0;   /* at rest */
