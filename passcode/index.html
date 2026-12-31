@@ -550,7 +550,14 @@ async function cleanPhoto(file) {
     finishPhoto();
   } catch { complain(problem); } finally { photo.busy = false; }
 }
+/* One buzz of half a second, felt in the hand without looking */
+async function buzz() {
+  const events = [{ time: 0, duration: .5, intensity: 1, sharpness: .3 }];
+  try { await Aura.haptic({ type: 'pattern', events }); }
+  catch { try { await Aura.haptic('notification', { style: 'success' }); } catch {} }
+}
 function finishPhoto() {   /* the wallpaper is on the screen: Cloudflare can forget it */
+  setTimeout(buzz, 60);   /* once it has been drawn */
   const o = order(); photo.file = null; store('order', null);
   if (o) fetch(`${photo.worker}/pick?id=${o.id}`, { method: 'DELETE' }).catch(() => {});
 }
