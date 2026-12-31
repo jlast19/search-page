@@ -244,9 +244,9 @@ function fitScreen() {
   if (moved) build(size);
   if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
-/* How much the wallpaper is darkened. The iPhone takes 30% off dark, medium and light wallpapers alike (only a wallpaper full of
-   tiny clashing squares got 40%). Measured with color charts on the real passcode screen. To try another: ?dim=20 */
-const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 30))) / 100 || 0;
+/* How much the wallpaper is darkened. The iPhone takes 30% off smooth wallpapers and 40% off detailed ones (measured on the
+   real passcode screen). This is the middle, used for all of them. To try another: ?dim=30 */
+const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 35))) / 100 || 0;
 /* The glass, from the same charts: a little lighter than what's behind it, and slightly more colorful */
 const LIFT = 32, COLOR = 1.075, GRAY = .955;
 $('dark').style.opacity = DIM;
