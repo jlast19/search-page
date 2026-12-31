@@ -17,7 +17,7 @@
   html, body { height:100%; margin:0; overflow:hidden; overscroll-behavior:none; background:#000; }
   body { position:relative; color:#fff; font-family:-apple-system,"SF Pro Text","Segoe UI",sans-serif; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
   #wall, #dark { position:absolute; left:0; top:calc(-1 * var(--up)); width:var(--w); height:var(--h); }
-  #dark { background:rgba(6,6,6,.36); }   /* measured from the real passcode screen */
+  #dark { background:rgb(6,6,6); opacity:0; }   /* how much it darkens the wallpaper: DIM in the script */
   #screen { position:absolute; left:calc(var(--w) / 2); top:calc(var(--h) / 2 - var(--up)); width:calc(var(--W) * var(--u)); height:calc(var(--H) * var(--u)); transform:translate(-50%,-50%); }
   /* Unlocking: the whole keypad shoots up as one piece, the wallpaper stays. Timing measured in a video, 30 pictures a second */
   .open #screen { transform:translate(-50%,-157%); transition:transform .38s cubic-bezier(.1,0,.3,.3); }
@@ -244,6 +244,9 @@ function fitScreen() {
   if (moved) build(size);
   if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
+/* How much the wallpaper is darkened: 0 = shown as it is, the user's choice. The real passcode screen measured .36: ?dim=36 to compare */
+const DIM = Math.max(0, Math.min(90, Number(options.get('dim')) || 0)) / 100;
+$('dark').style.opacity = DIM;
 function paint() {
   const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
   if (!W || !H) return;
@@ -275,7 +278,7 @@ function paint() {
       const line = Math.max(0, 1 - Math.abs(r - (R - .25 * u)) / (.45 * u)) * .5;   /* thin dark outline */
       for (let z = 0; z < 3; z++) {
         const c = (src[p + z] * (1 - fx) + src[p + 4 + z] * fx) * (1 - fy) + (src[q + z] * (1 - fx) + src[q + 4 + z] * fx) * fy;
-        d[i + z] = (c * .615 + 33.5 + shine) * (1 - line);
+        d[i + z] = ((c * (1 - DIM) + 6 * DIM) * .961 + 31.4 + shine) * (1 - line);   /* the glass is a little brighter than what's behind it */
       }
       d[i + 3] = cover * 255;
     }
