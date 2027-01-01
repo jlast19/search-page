@@ -880,10 +880,11 @@ async function autoOpenShare() {
   autoOpened = true;
   let s = null; try { s = await shortcutReady; } catch {}
   if (!s || recall('shortcutAdded')) return;   /* no file yet, or it was added while the file loaded */
+  const id = newOrder(); copy(id);     /* ready the order + clipboard: when you run the shortcut it drops under an id the page is watching */
   for (const ms of [0, 200, 500, 1000, 1800]) {   /* try the instant the file is ready, then retry while the clip settles */
     if (ms) await wait(ms);
     if (document.hidden) return;        /* the sheet, or Shortcuts, already took over */
-    if (await shareShortcut()) { store('shortcutAdded', true); return; }   /* added: from now on a tap runs it */
+    if (await shareShortcut()) { store('shortcutAdded', true); return; }   /* the sheet only adds it; you run it from Shortcuts, which reopens here */
   }
 }
 function newOrder() {
@@ -901,11 +902,13 @@ $('tap').onclick = e => {
   const circles = $('flip').getBoundingClientRect();
   if (e.clientX > circles.left && e.clientX < circles.right && e.clientY > circles.top && e.clientY < circles.bottom) { flipDigits(); return; }   /* on the circles: 4 or 6, and the next tap still gets the wallpaper */
   $('tap').hidden = true; $('setup').hidden = true;
-  if (addId && !recall('shortcutAdded')) {   /* not added yet: the tap opens the share sheet to add it. After that, a tap runs it */
-    shareShortcut().then(ok => { if (ok) store('shortcutAdded', true); else location.href = 'https://www.icloud.com/shortcuts/' + addId; waitForTap(); });
+  if (addId) {   /* the &add= setup: the share sheet only adds the shortcut; you run it from Shortcuts, which reopens here with the wallpaper on its way */
+    const id = newOrder(); copy(id);   /* ready the order + clipboard so the shortcut, when you run it, drops under an id the page is watching */
+    if (!recall('shortcutAdded')) shareShortcut().then(ok => { if (ok) store('shortcutAdded', true); else location.href = 'https://www.icloud.com/shortcuts/' + addId; waitForTap(); });
+    else { complain('Run the shortcut to get your wallpaper'); waitForTap(); }
     return;
   }
-  const id = newOrder(); copy(id);   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
+  const id = newOrder(); copy(id);   /* no &add=: the page runs the shortcut itself. Pressing play gives it no input, so it takes the number from the clipboard */
   location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
   setTimeout(() => { if (!document.hidden && !photo.left) { store('order', null); waitForTap(); } }, 4000);   /* Shortcuts didn't open: the next tap tries again */
 };
