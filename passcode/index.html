@@ -132,6 +132,8 @@ function word(text, x, baseline, size, weights, width, most) {
   el.style.cssText = `font-size:${size}px;font-weight:${weight};letter-spacing:${gap}px`;
   const places = PLACES[text];
   if (places) { el.setAttribute('x', places.map(p => (x + p).toFixed(2)).join(' ')); el.style.cssText = `font-size:${size}px;font-weight:${weights[0]};text-anchor:start`; }
+  /* Apple's font has a design for small text and one for big text. Safari picks by the size times 3, so small words got the big one; this makes it use the real size */
+  if (size < 20 && weights[0] === 500) el.style.textRendering = 'geometricPrecision';
   el.textContent = text; $('words').append(el);
   return el;
 }
