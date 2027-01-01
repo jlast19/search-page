@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Add Shortcut</title>
+<style>
+:root{color-scheme:light dark;--page:#f2f2f7;--ink:#000;--dim:#6b6b70;--blue:#0068d6;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--page:#000;--ink:#fff;--dim:#a0a0a6;--blue:#0a6fe0;--card:#1c1c1e}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px max(20px,env(safe-area-inset-left)) max(24px,env(safe-area-inset-bottom));background:var(--page);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif;text-align:center}
+main{width:100%;max-width:360px}
+h1{font-size:28px;margin:0 0 6px;overflow-wrap:anywhere}
+p{margin:0 0 24px;color:var(--dim)}
+button,a{display:block;width:100%;border:0;border-radius:16px;padding:16px;margin:0 0 12px;font:600 17px/1.2 -apple-system,system-ui,sans-serif;text-decoration:none}
+button{background:var(--blue);color:#fff}
+button:disabled{opacity:.4}
+a{background:var(--card);color:var(--ink)}
+#say{min-height:1.35em;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<p>Tap Add Shortcut, then choose Shortcuts.</p>
+<button id="add" type="button" disabled>Add Shortcut</button>
+<a id="get">Download instead</a>
+<p id="say" role="status"></p>
+</main>
+<script>
+// The shortcut to hand out: its name, and its file next to this page
+const NAME = 'Take a Break.', FILE = 'shortcut.shortcut';
+
+const $ = id => document.getElementById(id), say = t => $('say').textContent = t;
+const fileName = NAME + '.shortcut', TYPE = 'application/octet-stream';
+$('title').textContent = NAME;
+$('get').href = FILE; $('get').download = fileName;
+
+let file, data;
+async function load() {
+  const r = await fetch(FILE);
+  if (!r.ok) throw 0;
+  const bytes = await r.arrayBuffer();
+  // A signed shortcut file always starts with these letters
+  if (new TextDecoder().decode(bytes.slice(0, 4)) !== 'AEA1') throw 0;
+  file = new File([bytes], fileName, { type: TYPE });
+  data = await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(file) });
+  $('add').disabled = false;
+}
+$('add').onclick = async () => {
+  say('');
+  try {
+    if (window.Aura && Aura.share) await Aura.share({ files: [{ data, type: TYPE, name: fileName }] });
+    else if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else say('This browser can\'t do that. Use Download instead.');
+  } catch (err) { if (err && err.name !== 'AbortError') say('That didn\'t work. Use Download instead.') }
+};
+load().catch(() => say('The shortcut couldn\'t be loaded.'));
+</script>
+</body>
+</html>
