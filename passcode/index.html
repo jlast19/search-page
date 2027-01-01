@@ -23,15 +23,18 @@
   .open #screen { transform:translate(-50%,-157%); transition:transform .38s cubic-bezier(.1,0,.3,.3); }
   #glass, #words { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   #words text { fill:#fff; text-anchor:middle; }
-  #dots circle { fill:transparent; stroke:#fff; stroke-width:1.25; } #dots circle.on { fill:#fff; }
+  #dots circle { fill:transparent; stroke:#fff; } #dots circle.on { fill:#fff; }
+  .asking body { visibility:hidden; }
+  .old #dots circle { transition:fill .39s; } .old #dots circle.on { transition:none; }   /* fills at once, empties slowly */
   button { position:absolute; font:inherit; color:inherit; border:0; padding:0; background:none; touch-action:none; }
   .key { width:calc(var(--key) * var(--u)); height:calc(var(--key) * var(--u)); border-radius:50%; }
   .key::after { content:''; position:absolute; inset:-8%; border-radius:50%; }   /* a finger on the edge counts too */
   #title { left:15%; width:70%; top:calc((var(--dots) - 86.5) * var(--u)); height:calc(66 * var(--u)); position:absolute; }
+  #flip { left:18%; width:64%; top:calc((var(--dots) - 20) * var(--u)); height:calc(48 * var(--u)); position:absolute; touch-action:none; }   /* invisible, around the circles */
   .side { top:calc((var(--side) - 23) * var(--u)); transform:translateX(-50%); width:calc(130 * var(--u)); height:calc(46 * var(--u)); }
   .faded { opacity:.4; }
   /* Only shown until a wallpaper has been picked */
-  #setup { top:calc((var(--dots) - 142.5) * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
+  #setup { top:calc(max(var(--dots) - 142.5, 4) * var(--u)); left:50%; transform:translateX(-50%); padding:calc(9 * var(--u)) calc(18 * var(--u)); border-radius:99px; background:#fff; color:#000; font-size:calc(16 * var(--u)); font-weight:600; white-space:nowrap; }
   /* Pop up with the start button (only with ?auto=1) */
   #pop { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.35); }
   #pop[hidden], #pop [hidden], #tap[hidden] { display:none; }
@@ -49,6 +52,7 @@
   <canvas id="glass"></canvas>
   <svg id="words" viewBox="0 0 390 844" aria-hidden="true"><g id="dots"></g></svg>
   <div id="title" aria-label="Enter Passcode"></div>
+  <div id="flip"></div>
   <button class="side" id="emergency" aria-label="Emergency"></button>
   <button class="side" id="cancel" aria-label="Cancel"></button>
   <button id="setup" hidden>Choose wallpaper</button>
@@ -61,34 +65,89 @@
 <script>
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
 const options = new URLSearchParams(location.search);
-const DIGITS = options.get('digits') === '4' ? 4 : 6;   /* add ?digits=4 to the address for a 4-digit passcode */
+/* ---- Which look. iOS 26 and newer: glass buttons. iOS 15 to 18: flat buttons on a blurred wallpaper.
+   The App Clip tells the page the phone's iOS version (see the end). The answer is kept, so the next time it's right from the start.
+   To see one on any phone: ?look=15, 16, 17, 18 or 26 ---- */
+const LOOK = /^(1[5-8]|26)$/.test(options.get('look')) ? options.get('look') : '';
+let told = ''; try { told = localStorage.getItem('look') || ''; } catch {}
+const IOS = Number(LOOK || told) || 26, OLD = IOS < 26, SMALL_WORDS = IOS < 17;   /* iOS 15 and 16 have a smaller Emergency and Cancel */
+const showPage = () => document.documentElement.classList.remove('asking');
+if (window.Aura && !LOOK && !told) { document.documentElement.classList.add('asking'); setTimeout(showPage, 2000); }   /* the first time: nothing shows until the App Clip has answered */
+if (OLD) document.documentElement.classList.add('old');
+/* iOS 15 doesn't have this yet */
+if (!AbortSignal.timeout) AbortSignal.timeout = ms => { const stop = new AbortController(); setTimeout(() => stop.abort(), ms); return stop.signal; };
+/* 6 digits, or 4 with ?digits=4 in the address. Tapping the circles flips it, and the phone remembers that for this address */
+const DIGITS_KEY = options.get('digits') === '4' ? 'digits-from-4' : 'digits-from-6';
+let DIGITS = options.get('digits') === '4' ? 4 : 6;
+try { const kept = localStorage.getItem(DIGITS_KEY); if (kept === '4' || kept === '6') DIGITS = Number(kept); } catch {}
 
-/* ---- Sizes. 390 x 844 was measured on a screenshot of the real screen. The others are Apple's own numbers (iOS 26.1), in points:
-   [button width, column spacing, row spacing, top of the first button, last row to Emergency, where the space for the words starts]: the words and circles are centered between that and the first button ---- */
-const MODELS = {
-  '393x852': [77, 102, 96, 293.67, 165, 81.2],      /* 14 Pro, 15, 15 Pro, 16 */
-  '402x874': [77, 102, 96, 302.67, 165, 86],        /* 16 Pro, 17, 17 Pro */
-  '420x912': [85, 109, 105, 329, 162, 86],        /* Air */
-  '428x926': [88, 112, 108, 327, 162, 84],        /* 12 and 13 Pro Max, 14 Plus */
-  '430x932': [88, 112, 108, 327, 162, 86],        /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
-  '440x956': [88, 112, 108, 339, 162, 87.3],        /* 16 and 17 Pro Max */
-  '414x896': [85, 115, 100, 329, 164.67, 83],     /* XR, XS Max, 11, 11 Pro Max */
-  '375x812': [75, 103, 91, 297, 143, 77.2],         /* 12 and 13 mini */
-  '375x667': [75, 103, 90, 227, 100, null],         /* SE: the words sit a fixed distance above the buttons */
-  /* Display Zoom ("Larger Text"): these iPhones pretend to have a smaller screen. After the @: how many real pixels wide it is, from AuraClip */
-  '375x812@1320': [78, 106, 94, 266.67, 130, 42],       /* 16 and 17 Pro Max */
-  '375x812@1290': [78, 106, 94, 296.67, 130, 86],       /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
-  '375x812@1284': [78, 106, 94, 296.67, 130, 76.7],     /* 12 and 13 Pro Max, 14 Plus */
-  '375x812@1260': [75, 103, 91, 281.33, 130, 86],       /* Air */
-  '320x693@1206': [75, 95, 88, 216.33, 122, 42],        /* 16 Pro, 17, 17 Pro */
-  '320x693@1179': [75, 95, 88, 210, 122, 86],           /* 14 Pro, 15, 15 Pro, 16 */
-  '320x693@1080': [75, 95, 88, 216, 115, 69],           /* 12 and 13 mini */
-  '320x693': [75, 95, 87.67, 209.9, 122.7, 62.1],       /* 12, 13, 14, 16e, and any other one. Measured on a real one */
-};
-/* Size of the numbers, size of the letters, how far the letters sit below the numbers. Apple has a fixed size for each screen
-   (iOS 26.1), it doesn't follow the button. Measured on a real one: 390x844 and the zoomed 320x693 */
-const TEXT = { '414x896': [40, 12, 16], '428x926': [41, 12, 14], '430x932': [41, 12, 14], '440x956': [41, 12, 14], '375x812': [36, 10, 14], '375x667': [36, 10, 14] };
-const textSizes = size => TEXT[size] || (size.includes('@') ? [36, 10, 14] : [37, 10, 14]);
+const { MODELS, HOME, textSizes } = OLD ? sizes18() : sizes26();
+function sizes26() {
+  /* ---- Sizes. 390 x 844 was measured on a screenshot of the real screen. The others are Apple's own numbers (iOS 26.1), in points:
+     [button width, column spacing, row spacing, top of the first button, last row to Emergency, where the space for the words starts]: the words and circles are centered between that and the first button ---- */
+  const MODELS = {
+    '393x852': [77, 102, 96, 293.67, 165, 81.2],      /* 14 Pro, 15, 15 Pro, 16 */
+    '402x874': [77, 102, 96, 302.67, 165, 86],        /* 16 Pro, 17, 17 Pro */
+    '420x912': [85, 109, 105, 329, 162, 86],        /* Air */
+    '428x926': [88, 112, 108, 327, 162, 84],        /* 12 and 13 Pro Max, 14 Plus */
+    '430x932': [88, 112, 108, 327, 162, 86],        /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+    '440x956': [88, 112, 108, 339, 162, 87.3],        /* 16 and 17 Pro Max */
+    '414x896': [85, 115, 100, 329, 164.67, 83],     /* XR, XS Max, 11, 11 Pro Max */
+    '375x812': [75, 103, 91, 297, 143, 77.2],         /* 12 and 13 mini */
+    '375x667': [75, 103, 90, 227, 100, null],         /* SE: the words sit a fixed distance above the buttons */
+    /* Display Zoom ("Larger Text"): these iPhones pretend to have a smaller screen. After the @: how many real pixels wide it is, from AuraClip */
+    '375x812@1320': [78, 106, 94, 266.67, 130, 42],       /* 16 and 17 Pro Max */
+    '375x812@1290': [78, 106, 94, 296.67, 130, 86],       /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+    '375x812@1284': [78, 106, 94, 296.67, 130, 76.7],     /* 12 and 13 Pro Max, 14 Plus */
+    '375x812@1260': [75, 103, 91, 281.33, 130, 86],       /* Air */
+    '320x693@1206': [75, 95, 88, 216.33, 122, 42],        /* 16 Pro, 17, 17 Pro */
+    '320x693@1179': [75, 95, 88, 210, 122, 86],           /* 14 Pro, 15, 15 Pro, 16 */
+    '320x693@1080': [75, 95, 88, 216, 115, 69],           /* 12 and 13 mini */
+    '320x693': [75, 95, 87.67, 209.9, 122.7, 62.1],       /* 12, 13, 14, 16e, and any other one. Measured on a real one */
+  };
+  /* Size of the numbers, size of the letters, how far the letters sit below the numbers. Apple has a fixed size for each screen
+     (iOS 26.1), it doesn't follow the button. Measured on a real one: 390x844 and the zoomed 320x693 */
+  const TEXT = { '414x896': [40, 12, 16], '428x926': [41, 12, 14], '430x932': [41, 12, 14], '440x956': [41, 12, 14], '375x812': [36, 10, 14], '375x667': [36, 10, 14] };
+  const textSizes = size => TEXT[size] || (size.includes('@') ? [36, 10, 14] : [37, 10, 14]);
+  return { MODELS, HOME: {}, textSizes };
+}
+function sizes18() {
+  /* ---- Sizes for iOS 15 to 18: Apple's own numbers (iOS 18.2), in points:
+     [button width, column spacing, row spacing, top of the first button, last row to Emergency, where the space for the words starts]: the words and circles are centered between that and the first button ---- */
+  const MODELS = {
+    '390x844': [77, 102, 96, 293.67, 165, 80.1],      /* 12, 12 Pro, 13, 13 Pro, 14, 16e */
+    '393x852': [77, 102, 96, 293.67, 165, 81.2],      /* 14 Pro, 15, 15 Pro, 16 */
+    '402x874': [77, 102, 96, 302.67, 165, 86],        /* 16 Pro */
+    '428x926': [88, 112, 108, 327, 162, 84],          /* 12 and 13 Pro Max, 14 Plus */
+    '430x932': [88, 112, 108, 327, 162, 86],          /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+    '440x956': [88, 112, 108, 339, 162, 87.3],        /* 16 Pro Max */
+    '414x896': [85, 115, 100, 329, 164.67, 83],       /* XR, XS Max, 11, 11 Pro Max */
+    '375x812': [75, 103, 91, 297, 143, 77.2],         /* 12 and 13 mini */
+    '375x812@1125': [75, 103, 91, 293.67, 146.33, 79.7],  /* X, XS, 11 Pro. After the @: how many real pixels wide it is, from AuraClip */
+    /* With a Home button. The words sit a fixed distance above the buttons: see HOME */
+    '375x667': [75, 103, 88, 206, 110.5, null],       /* 6s, 7, 8, SE 2 and 3, and a zoomed Plus */
+    '414x736': [85, 115, 98, 227, 115.33, null],      /* 6s Plus, 7 Plus, 8 Plus */
+    '320x568': [75, 95, 88, 163, 72.5, null],         /* the first SE, and a zoomed 6s, 7, 8, SE */
+    /* Display Zoom ("Larger Text"): these iPhones pretend to have a smaller screen */
+    '375x812@1320': [78, 106, 94, 266.67, 130, 42],       /* 16 Pro Max */
+    '375x812@1290': [78, 106, 94, 296.67, 130, 76.4],     /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+    '375x812@1284': [78, 106, 94, 296.67, 130, 76.4],     /* 12 and 13 Pro Max, 14 Plus */
+    '375x812@1242': [75, 103, 91, 293.67, 146.33, 79.7],  /* XS Max, 11 Pro Max: same as the XR, not sure */
+    '375x812@828': [75, 103, 91, 293.67, 146.33, 79.7],   /* XR, 11 */
+    '320x693@1206': [75, 95, 88, 216.33, 122, 42],        /* 16 Pro */
+    '320x693@1179': [75, 95, 88, 210, 122, 63.4],         /* 14 Pro, 15, 15 Pro, 16 */
+    '320x693@1125': [75, 95, 88, 227, 100, 65.7],         /* X, XS, 11 Pro */
+    '320x693@1080': [75, 95, 88, 216, 115, 68.7],         /* 12 and 13 mini */
+    '320x693': [75, 95, 88, 210, 122, 62.1],              /* 12, 13, 14, 16e, and any other one */
+  };
+  /* iPhones with a Home button: [middle of the circles, top of the circles the words are measured from, title size, title to first small line, circle width, circle spacing] */
+  const HOME = { '375x667': [146.25, 140, 20, 21.5, 12.5, 38.5], '414x736': [166.5, 159, 22.67, 38.33, 15, 39.67], '320x568': [116.75, 103, 18, 21.5, 12.5, 36.5] };
+  /* Size of the numbers, size of the letters, how far the letters sit below the numbers. Apple has a fixed size for each screen, it doesn't follow the button */
+  const SMALL = [36, 10, 14], BIG = [40, 12, 16], MAX = [41, 12, 14];
+  const TEXT = { '414x896': BIG, '414x736': BIG, '428x926': MAX, '430x932': MAX, '440x956': MAX, '375x812': SMALL, '375x667': SMALL, '320x568': SMALL };
+  const textSizes = size => TEXT[size] || (size.includes('@') ? SMALL : [37, 10, 14]);
+  return { MODELS, HOME, textSizes };
+}
 let pixelsWide = 0;   /* real pixels across the screen, from AuraClip. 0: not known */
 function zoomed(w, h) {   /* the name of the zoomed layout, or nothing when the iPhone isn't zoomed */
   const near = ['375x812', '320x693'].find(s => { const [W, H] = s.split('x').map(Number); return Math.abs(w - W) < 1 && Math.abs(h - H) < 6; });
@@ -96,6 +155,12 @@ function zoomed(w, h) {   /* the name of the zoomed layout, or nothing when the 
 }
 let L = null;   /* the layout in use */
 function layout(size) {
+  if (OLD) {
+    if (!MODELS[size]) size = '390x844';
+    const [W, H] = size.split('@')[0].split('x').map(Number), [key, across, down, top, below, lock] = MODELS[size], first = top + key / 2, home = HOME[size];
+    return { size, W, H, home, r: key / 2, cols: [-1, 0, 1].map(i => W / 2 + i * across), rows: [0, 1, 2, 3].map(i => first + i * down),
+      dots: home ? home[0] : (lock + top) / 2 + 37.2, side: first + 3 * down + below };
+  }
   const m = MODELS[size];
   if (!m) return { size: '390x844', W: 390, H: 844, r: 38.8, cols: [93.3, 194.8, 296.5], rows: [332.2, 427.8, 523.4, 619.2], dots: 224.1, side: 785 };
   const [W, H] = size.split('@')[0].split('x').map(Number), [key, across, down, top, below, lock] = m, first = top + key / 2;
@@ -120,6 +185,19 @@ const PLACES = {
   'Cancel': [-27.73, -15.47, -5.98, 4.1, 13.67, 23.45],
   'Delete': [-26.33, -13.9, -4.1, 0.29, 10.1, 16.32],
 };
+/* The same for iOS 15 to 18: [size, where each letter starts]. Apple's font and spacing, checked on a real iOS 15 screen */
+const PLACES18 = {
+  'Enter Passcode': [22, [-73.62, -61.28, -49.36, -42.6, -30.97, -23.7, -18.66, -6.32, 4.98, 15.46, 26.03, 37.41, 49.45, 62]],
+  'Your passcode is required': [15, [-88.67, -80.32, -71.68, -63.16, -57.68, -53.69, -44.76, -36.72, -29.24, -21.62, -13.46, -4.83, 4.16, 12.5, 16.49, 19.96, 27.58, 31.57, 36.84, 45.17, 54.09, 62.61, 66.08, 71.35, 79.69]],
+  'to enable Face ID': [15, [-59.17, -54.06, -45.43, -41.44, -33.1, -24.58, -16.53, -7.55, -3.99, 4.35, 8.34, 16.18, 24.23, 32.39, 40.73, 44.72, 48.5]],
+  'to enable Touch ID': [15, [-63.84, -58.73, -50.1, -46.11, -37.77, -29.25, -21.2, -12.22, -8.65, -.31, 3.67, 11.49, 20.12, 28.64, 36.8, 45.4, 49.39, 53.17]],
+  'Emergency': SMALL_WORDS ? [13.5, [-34.97, -27.06, -15.47, -7.89, -3.06, 5.02, 12.6, 20.34, 27.77]] : [16, [-40.77, -31.54, -17.93, -9.1, -3.55, 5.89, 14.72, 23.74, 32.39]],
+  'Cancel': SMALL_WORDS ? [13.5, [-22.09, -12.57, -5.26, 2.49, 9.9, 17.48]] : [16, [-24.95, -13.81, -5.29, 3.74, 12.38, 21.21]],
+  'Delete': SMALL_WORDS ? [13.5, [-20.85, -11.19, -3.61, -.3, 7.28, 11.97]] : [16, [-23.46, -12.15, -3.32, .42, 9.25, 14.63]],
+  'ABC': [10, [-14.25, -4.28, 5.31]], 'DEF': [10, [-13.6, -3.48, 5.39]], 'GHI': [10, [-12.22, -1.97, 8.51]], 'JKL': [10, [-12.92, -4.26, 5.48]],
+  'MNO': [10, [-15.85, -4.13, 6.2]], 'PQRS': [10, [-18.56, -9.17, 1.34, 10.94]], 'TUV': [10, [-13.94, -4.69, 5.56]], 'WXYZ': [10, [-20.48, -7.74, 2.2, 11.93]],
+};
+const places18 = (text, size) => PLACES18[text] && PLACES18[text][1].map(p => p * size / PLACES18[text][0]);
 function word(text, x, baseline, size, weights, width, most) {
   if (most && !width) { const ink = inkWidth(text, size, weights[0]); pen.font = `${weights[0]} ${size}px ${FONT}`; size *= Math.min(1, most / Math.max(ink, pen.measureText(text).width)); }   /* small letters are a bit wider than big ones */
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -130,10 +208,10 @@ function word(text, x, baseline, size, weights, width, most) {
   }
   el.setAttribute('x', x + gap / 2); el.setAttribute('y', baseline);   /* the last letter also gets a gap after it, so shift by half */
   el.style.cssText = `font-size:${size}px;font-weight:${weight};letter-spacing:${gap}px`;
-  const places = PLACES[text];
+  const places = OLD ? places18(text, size) : PLACES[text];
   if (places) { el.setAttribute('x', places.map(p => (x + p).toFixed(2)).join(' ')); el.style.cssText = `font-size:${size}px;font-weight:${weights[0]};text-anchor:start`; }
   /* Apple's font has a design for small text and one for big text. Safari picks by the size times 3, so small words got the big one; this makes it use the real size */
-  if (size < 20 && weights[0] === 500) el.style.textRendering = 'geometricPrecision';
+  if (size < 20 && (OLD || weights[0] === 500)) el.style.textRendering = 'geometricPrecision';
   el.textContent = text; $('words').append(el);
   return el;
 }
@@ -224,8 +302,9 @@ let emergencyWord, cancelWord, deleteWord;
 /* Puts everything in place for one iPhone model */
 function build(size) {
   L = layout(size);
-  const say = WORDS[language], english = language === 'en', touch = size === '375x667';   /* phones with a Home button have Touch ID */
+  const say = WORDS[language], english = language === 'en', touch = OLD ? !!L.home : size === '375x667';   /* phones with a Home button have Touch ID */
   const reason = say[touch ? 2 : 1].split('\n');
+  if (IOS === 15 && !touch) L.dots += 10.3;   /* iOS 15 has the title and circles lower. Measured on a real iPhone 13 */
   if (reason.length === 1 && !touch) L.dots -= 9;   /* one line instead of two: still centered above the buttons */
   document.documentElement.lang = language;   /* picks the right shapes for Chinese and Japanese */
   $('words').style.direction = RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr';
@@ -234,30 +313,50 @@ function build(size) {
   $('words').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
   for (const old of $('words').querySelectorAll('text, .label')) old.remove();
   const mid = L.W / 2;
-  word(say[0], mid, L.dots - 36.2 - 18.1 * reason.length, 22, [500], english ? 152.4 : 0, L.W - 40);
-  reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? [179.6, touch ? 0 : 120][i] : 0, L.W - 40));
+  if (OLD) {
+    const most = L.W - 40;
+    if (L.home) {
+      const [, top, titleSize, gap] = L.home, last = reason.length - 1;
+      word(say[0], mid, top - 24 - 17 * last - gap, titleSize, [400], 0, most);
+      reason.forEach((line, i) => word(line, mid, top - 24 - 17 * (last - i), 14, [400], 0, most));
+    } else {
+      word(say[0], mid, L.dots - 36.2 - 18.1 * reason.length, 22, [400], 0, most);
+      reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [400], 0, most));
+    }
+  } else {
+    word(say[0], mid, L.dots - 36.2 - 18.1 * reason.length, 22, [500], english ? 152.4 : 0, L.W - 40);
+    reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? [179.6, touch ? 0 : 120][i] : 0, L.W - 40));
+  }
   KEYS.forEach((k, i) => {
     k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
     k.label = document.createElementNS('http://www.w3.org/2000/svg', 'g'); k.label.setAttribute('class', 'label'); $('words').append(k.label);
-    k.label.append(word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1 * number / 37), 37.1 * number / 37, [600]));
-    if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 6.4 + below, 1.02 * letter, [700], LETTERS[k.n][1] * letter / 10));
+    if (OLD) {
+      k.label.append(word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1 * number / 37), number, [400]));
+      if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 6.4 + below, letter, [700], LETTERS[k.n][1] * letter / 10));
+    } else {
+      k.label.append(word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1 * number / 37), 37.1 * number / 37, [600]));
+      if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 6.4 + below, 1.02 * letter, [700], LETTERS[k.n][1] * letter / 10));
+    }
     k.button.style.left = `calc(${k.x - L.r} * var(--u))`; k.button.style.top = `calc(${k.y - L.r} * var(--u))`;
   });
   const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3, room = Math.min(2 * left - 16, right - left - 12);   /* long words get smaller instead of running off the screen */
-  emergencyWord = word(say[3], left, y, 17.25, [500], english ? 89.5 : 0, room);
-  cancelWord = word(say[4], right, y, 17.25, [500], english ? 54.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
+  if (OLD) {
+    const size = SMALL_WORDS ? 13.5 : 16, line = SMALL_WORDS ? y - 1.4 : y;
+    emergencyWord = word(say[3], left, line, size, [400], 0, room);
+    cancelWord = word(say[4], right, line, size, [400], 0, room); deleteWord = word(say[5], right, line, size, [400], 0, room);
+  } else {
+    emergencyWord = word(say[3], left, y, 17.25, [500], english ? 89.5 : 0, room);
+    cancelWord = word(say[4], right, y, 17.25, [500], english ? 54.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
+  }
   $('title').setAttribute('aria-label', say[0]); $('emergency').setAttribute('aria-label', say[3]);
   $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
-  $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * 37}" cy="${L.dots}" r="5.9"/>`).join('');
+  if (OLD) {
+    const ring = L.home ? L.home[4] : 13, space = L.home ? L.home[5] : /@(1284|1290|1320)$/.test(L.size) ? 39 : 37, line = L.home ? 1 : 4 / 3;
+    $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * space}" cy="${L.dots}" r="${(ring - line) / 2}" stroke-width="${line}"/>`).join('');
+  } else $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * 37}" cy="${L.dots}" r="5.9" stroke-width="1.25"/>`).join('');
   draw();
 }
 
-/* ---- Glass. Each button shows the wallpaper bent the way the real one bends it ---- */
-/* [distance from the center, distance the picture is taken from], as parts of the radius: clear in the middle, folded back near the rim */
-const BEND = [[0, 0], [.587, .587], [.609, .598], [.652, .63], [.696, .644], [.739, .652], [.804, .652], [.826, .641], [.848, .63], [.87, .62], [.891, .587], [.913, .565], [.935, .522], [.957, .46], [.978, .29], [1.02, .1]];
-/* [distance, extra light at the very top and bottom] */
-const SHINE = [[.87, 0], [.913, 10], [.935, 14], [.957, 24], [.967, 48], [.978, 90], [.989, 84], [1.01, 0]];
-const read = (table, v) => { for (let i = 1; i < table.length; i++) if (v <= table[i][0]) { const [a, b] = table[i - 1], [c, d] = table[i]; return b + (d - b) * Math.max(0, v - a) / (c - a); } return table[table.length - 1][1]; };
 let picture = null;
 /* ---- Full screen. Opened from the Home Screen, iPhones report a shorter screen than there is, so use the real height.
    If the page starts below the clock instead of behind it, everything moves up by that much so it still lines up with the real one ---- */
@@ -276,91 +375,197 @@ function fitScreen() {
   if (moved) build(size);
   if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
-/* How much the wallpaper is darkened. The real screen takes 40% off after one swipe up, and 30% once they swipe
-   up again (measured on the phone). This is the middle. To try another: ?dim=30 */
-const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 35))) / 100 || 0;
-/* The glass, from the same charts: a little lighter than what's behind it, and slightly more colorful */
-const LIFT = 32, COLOR = 1.075, GRAY = .955;
-$('dark').style.opacity = DIM;
-function paint() {
-  const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
-  if (!W || !H) return;
-  const wall = $('wall'), g = wall.getContext('2d', { willReadFrequently: true });
-  wall.width = W; wall.height = H;
-  if (picture) {
-    const s = Math.max(W / picture.width, H / picture.height);
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(picture, (W - picture.width * s) / 2, (H - picture.height * s) / 2, picture.width * s, picture.height * s);
-  } else {
-    const fill = g.createLinearGradient(0, 0, W * .4, H);
-    fill.addColorStop(0, '#27406d'); fill.addColorStop(.55, '#5b3b73'); fill.addColorStop(1, '#b0606a');
-    g.fillStyle = fill; g.fillRect(0, 0, W, H);
-  }
-  const src = g.getImageData(0, 0, W, H).data;
-  const u = Math.min(W / L.W, H / L.H), left = (W - L.W * u) / 2, top = (H - L.H * u) / 2, R = L.r * u;
-  const glass = $('glass'), out = glass.getContext('2d');
-  glass.width = Math.round(L.W * u); glass.height = Math.round(L.H * u);
-  const reach = Math.ceil(R) + 2, size = reach * 2, behind = [0, 0, 0];
-  for (const k of KEYS) {
-    const cx = k.x * u, cy = k.y * u, x0 = Math.round(cx) - reach, y0 = Math.round(cy) - reach, tile = out.createImageData(size, size), d = tile.data;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const dx = x0 + x + .5 - cx, dy = y0 + y + .5 - cy, r = Math.hypot(dx, dy), cover = Math.min(1, R - r + .5);
-      if (cover <= 0) continue;
-      const part = r / R, pull = part > .587 ? read(BEND, part) / part : 1;
-      const sx = Math.max(0, Math.min(W - 1.001, left + cx + dx * pull - .5)), sy = Math.max(0, Math.min(H - 1.001, top + cy + dy * pull - .5));
-      const ix = sx | 0, iy = sy | 0, fx = sx - ix, fy = sy - iy, p = (iy * W + ix) * 4, q = p + W * 4, i = (y * size + x) * 4;
-      const shine = part > .87 ? read(SHINE, part) * (dy / r) ** 2 : 0;
-      const line = Math.max(0, 1 - Math.abs(r - (R - .25 * u)) / (.45 * u)) * .5;   /* thin dark outline */
-      for (let z = 0; z < 3; z++) behind[z] = ((src[p + z] * (1 - fx) + src[p + 4 + z] * fx) * (1 - fy) + (src[q + z] * (1 - fx) + src[q + 4 + z] * fx) * fy) * (1 - DIM);
-      const gray = .2126 * behind[0] + .7152 * behind[1] + .0722 * behind[2];
-      for (let z = 0; z < 3; z++) d[i + z] = (gray * GRAY + (behind[z] - gray) * COLOR + LIFT + shine) * (1 - line);
-      d[i + 3] = cover * 255;
+/* paint() draws the wallpaper and the buttons, light() lights up a pressed button. Each look has its own */
+const { paint, light } = OLD ? look18() : look26();
+function look26() {
+  /* ---- Glass. Each button shows the wallpaper bent the way the real one bends it ---- */
+  /* [distance from the center, distance the picture is taken from], as parts of the radius: clear in the middle, folded back near the rim */
+  const BEND = [[0, 0], [.587, .587], [.609, .598], [.652, .63], [.696, .644], [.739, .652], [.804, .652], [.826, .641], [.848, .63], [.87, .62], [.891, .587], [.913, .565], [.935, .522], [.957, .46], [.978, .29], [1.02, .1]];
+  /* [distance, extra light at the very top and bottom] */
+  const SHINE = [[.87, 0], [.913, 10], [.935, 14], [.957, 24], [.967, 48], [.978, 90], [.989, 84], [1.01, 0]];
+  const read = (table, v) => { for (let i = 1; i < table.length; i++) if (v <= table[i][0]) { const [a, b] = table[i - 1], [c, d] = table[i]; return b + (d - b) * Math.max(0, v - a) / (c - a); } return table[table.length - 1][1]; };
+  /* How much the wallpaper is darkened. The real screen takes 40% off after one swipe up, and 30% once they swipe
+     up again (measured on the phone). This is the middle. To try another: ?dim=30 */
+  const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 35))) / 100 || 0;
+  /* The glass, from the same charts: a little lighter than what's behind it, and slightly more colorful */
+  const LIFT = 32, COLOR = 1.075, GRAY = .955;
+  $('dark').style.opacity = DIM;
+  function paint() {
+    const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
+    if (!W || !H) return;
+    const wall = $('wall'), g = wall.getContext('2d', { willReadFrequently: true });
+    wall.width = W; wall.height = H;
+    if (picture) {
+      const s = Math.max(W / picture.width, H / picture.height);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(picture, (W - picture.width * s) / 2, (H - picture.height * s) / 2, picture.width * s, picture.height * s);
+    } else {
+      const fill = g.createLinearGradient(0, 0, W * .4, H);
+      fill.addColorStop(0, '#27406d'); fill.addColorStop(.55, '#5b3b73'); fill.addColorStop(1, '#b0606a');
+      g.fillStyle = fill; g.fillRect(0, 0, W, H);
     }
-    out.putImageData(tile, x0, y0);
-    k.glass = { tile, x0, y0, cx, cy, R };
-    if (k.lit) drawKey(k);
-  }
-}
-/* ---- A pressed button grows and lights up, number and letters included, then settles back. Measured in the same video as the unlocking ---- */
-const GROW = .18, GLOW = .3;
-/* It moves like a spring: a little past full size, then back. Higher SPEED is quicker, lower CALM is bouncier (1 = no bounce).
-   BOUNCE is the speed of the little bounce at the end */
-const SPEED = 24, BOUNCE = 19.5, CALM = .55, SHORTEST = 160;
-const keyCopy = document.createElement('canvas');
-function drawKey(k) {
-  const { tile, x0, y0, cx, cy, R } = k.glass, g = $('glass').getContext('2d'), p = k.lit || 0, s = 1 + GROW * p, far = Math.ceil(R * (1 + GROW * 1.15)) + 2;
-  g.clearRect(Math.round(cx) - far, Math.round(cy) - far, far * 2, far * 2);
-  if (!p) { g.putImageData(tile, x0, y0); k.label.removeAttribute('transform'); return; }   /* at rest: exactly as painted */
-  keyCopy.width = tile.width; keyCopy.height = tile.height; keyCopy.getContext('2d').putImageData(tile, 0, 0);
-  g.save(); g.translate(cx, cy); g.scale(s, s); g.drawImage(keyCopy, x0 - cx, y0 - cy);
-  g.fillStyle = `rgba(255,255,255,${GLOW * Math.max(0, Math.min(1, p))})`; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
-  k.label.setAttribute('transform', `translate(${k.x} ${k.y}) scale(${s}) translate(${-k.x} ${-k.y})`);
-}
-let lastFrame = 0;
-function light(k, on) {
-  if (on) { k.held = true; k.since = performance.now(); k.dip = k.lit > .4; if (k.dip) k.speed = Math.min(k.speed, -16); } else k.held = false;   /* tapped again while still lit: go down first, so every tap shows */
-  if (!lastFrame && (on || k.lit)) { lastFrame = performance.now(); requestAnimationFrame(glow); }
-}
-function glow() {
-  const now = performance.now(), dt = Math.min(50, now - lastFrame); lastFrame = now;
-  let more = false;
-  for (const k of KEYS) {
-    const on = () => !k.dip && (k.held || now - k.since < SHORTEST);   /* even the shortest tap grows all the way */
-    let lit = k.lit || 0, speed = k.speed || 0;
-    if (!k.dip && !on() && !lit && !speed) continue;
-    for (let left = dt; left > 0; left -= 4) {   /* small steps keep the spring steady when frames come late */
-      const step = Math.min(4, left) / 1000, goal = on() ? 1 : 0;
-      if (k.goal !== goal) { k.goal = goal; k.past = false; }
-      if (!k.past && (goal ? lit >= 1 : lit <= 0)) { k.past = true; speed *= BOUNCE / SPEED; }   /* from here on it only settles: slower, but just as far */
-      const pace = k.past ? BOUNCE : SPEED;
-      speed += (pace * pace * (goal - lit) - 2 * CALM * pace * speed) * step; lit += speed * step;
-      if (k.dip && lit <= .35) { k.dip = false; k.since = now; }
+    const src = g.getImageData(0, 0, W, H).data;
+    const u = Math.min(W / L.W, H / L.H), left = (W - L.W * u) / 2, top = (H - L.H * u) / 2, R = L.r * u;
+    const glass = $('glass'), out = glass.getContext('2d');
+    glass.width = Math.round(L.W * u); glass.height = Math.round(L.H * u);
+    const reach = Math.ceil(R) + 2, size = reach * 2, behind = [0, 0, 0];
+    for (const k of KEYS) {
+      const cx = k.x * u, cy = k.y * u, x0 = Math.round(cx) - reach, y0 = Math.round(cy) - reach, tile = out.createImageData(size, size), d = tile.data;
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const dx = x0 + x + .5 - cx, dy = y0 + y + .5 - cy, r = Math.hypot(dx, dy), cover = Math.min(1, R - r + .5);
+        if (cover <= 0) continue;
+        const part = r / R, pull = part > .587 ? read(BEND, part) / part : 1;
+        const sx = Math.max(0, Math.min(W - 1.001, left + cx + dx * pull - .5)), sy = Math.max(0, Math.min(H - 1.001, top + cy + dy * pull - .5));
+        const ix = sx | 0, iy = sy | 0, fx = sx - ix, fy = sy - iy, p = (iy * W + ix) * 4, q = p + W * 4, i = (y * size + x) * 4;
+        const shine = part > .87 ? read(SHINE, part) * (dy / r) ** 2 : 0;
+        const line = Math.max(0, 1 - Math.abs(r - (R - .25 * u)) / (.45 * u)) * .5;   /* thin dark outline */
+        for (let z = 0; z < 3; z++) behind[z] = ((src[p + z] * (1 - fx) + src[p + 4 + z] * fx) * (1 - fy) + (src[q + z] * (1 - fx) + src[q + 4 + z] * fx) * fy) * (1 - DIM);
+        const gray = .2126 * behind[0] + .7152 * behind[1] + .0722 * behind[2];
+        for (let z = 0; z < 3; z++) d[i + z] = (gray * GRAY + (behind[z] - gray) * COLOR + LIFT + shine) * (1 - line);
+        d[i + 3] = cover * 255;
+      }
+      out.putImageData(tile, x0, y0);
+      k.glass = { tile, x0, y0, cx, cy, R };
+      if (k.lit) drawKey(k);
     }
-    if (!on() && !k.dip && Math.abs(lit) < .004 && Math.abs(speed) < .08) lit = speed = 0;   /* at rest */
-    k.lit = lit; k.speed = speed;
-    drawKey(k); if (k.dip || on() || lit || speed) more = true;   /* on: the first frame can come so soon that nothing has changed yet */
   }
-  if (more) requestAnimationFrame(glow); else lastFrame = 0;
+  /* ---- A pressed button grows and lights up, number and letters included, then settles back. Measured in the same video as the unlocking ---- */
+  const GROW = .18, GLOW = .3;
+  /* It moves like a spring: a little past full size, then back. Higher SPEED is quicker, lower CALM is bouncier (1 = no bounce).
+     BOUNCE is the speed of the little bounce at the end */
+  const SPEED = 24, BOUNCE = 19.5, CALM = .55, SHORTEST = 160;
+  const keyCopy = document.createElement('canvas');
+  function drawKey(k) {
+    const { tile, x0, y0, cx, cy, R } = k.glass, g = $('glass').getContext('2d'), p = k.lit || 0, s = 1 + GROW * p, far = Math.ceil(R * (1 + GROW * 1.15)) + 2;
+    g.clearRect(Math.round(cx) - far, Math.round(cy) - far, far * 2, far * 2);
+    if (!p) { g.putImageData(tile, x0, y0); k.label.removeAttribute('transform'); return; }   /* at rest: exactly as painted */
+    keyCopy.width = tile.width; keyCopy.height = tile.height; keyCopy.getContext('2d').putImageData(tile, 0, 0);
+    g.save(); g.translate(cx, cy); g.scale(s, s); g.drawImage(keyCopy, x0 - cx, y0 - cy);
+    g.fillStyle = `rgba(255,255,255,${GLOW * Math.max(0, Math.min(1, p))})`; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore();
+    k.label.setAttribute('transform', `translate(${k.x} ${k.y}) scale(${s}) translate(${-k.x} ${-k.y})`);
+  }
+  let lastFrame = 0;
+  function light(k, on) {
+    if (on) { k.held = true; k.since = performance.now(); k.dip = k.lit > .4; if (k.dip) k.speed = Math.min(k.speed, -16); } else k.held = false;   /* tapped again while still lit: go down first, so every tap shows */
+    if (!lastFrame && (on || k.lit)) { lastFrame = performance.now(); requestAnimationFrame(glow); }
+  }
+  function glow() {
+    const now = performance.now(), dt = Math.min(50, now - lastFrame); lastFrame = now;
+    let more = false;
+    for (const k of KEYS) {
+      const on = () => !k.dip && (k.held || now - k.since < SHORTEST);   /* even the shortest tap grows all the way */
+      let lit = k.lit || 0, speed = k.speed || 0;
+      if (!k.dip && !on() && !lit && !speed) continue;
+      for (let left = dt; left > 0; left -= 4) {   /* small steps keep the spring steady when frames come late */
+        const step = Math.min(4, left) / 1000, goal = on() ? 1 : 0;
+        if (k.goal !== goal) { k.goal = goal; k.past = false; }
+        if (!k.past && (goal ? lit >= 1 : lit <= 0)) { k.past = true; speed *= BOUNCE / SPEED; }   /* from here on it only settles: slower, but just as far */
+        const pace = k.past ? BOUNCE : SPEED;
+        speed += (pace * pace * (goal - lit) - 2 * CALM * pace * speed) * step; lit += speed * step;
+        if (k.dip && lit <= .35) { k.dip = false; k.since = now; }
+      }
+      if (!on() && !k.dip && Math.abs(lit) < .004 && Math.abs(speed) < .08) lit = speed = 0;   /* at rest */
+      k.lit = lit; k.speed = speed;
+      drawKey(k); if (k.dip || on() || lit || speed) more = true;   /* on: the first frame can come so soon that nothing has changed yet */
+    }
+    if (more) requestAnimationFrame(glow); else lastFrame = 0;
+  }
+  return { paint, light };
+}
+function look18() {
+  /* ---- The wallpaper behind the keypad is blurred and darkened, dark parts the most. Blur, color and darkness were measured on a real
+     iOS 16 screen, with and without the keypad. The last step (a quarter white, then 20% taken off) is Apple's code.
+     To try others: ?blur=21&color=110&dark=200 ---- */
+  const choice = (name, normal, most) => { const v = Number(options.get(name) ?? normal); return v >= 0 && v <= most ? v : normal; };
+  const BLUR = choice('blur', 21, 100), COLOR = choice('color', 110, 400) / 100, DARK = choice('dark', 200, 400) / 100;
+  const P3 = { willReadFrequently: true, colorSpace: 'display-p3' };   /* the iPhone mixes in its own, wider colors. iOS 15.0 and 15.1 ignore this */
+  const darker = Array.from({ length: 256 }, (_, i) => 255 * (i / 255) ** DARK);
+  /* The buttons: a see-through white circle, over a more colorful piece of the background. Both white numbers are Apple's */
+  const REST = .15, PRESSED = .65, BUTTON_COLOR = 1.5, FADE_TIME = 850;
+  const soft = document.createElement('canvas'), rich = document.createElement('canvas');   /* the background, and the same with more color */
+  function blurRow(from, to, count, length, step, next, radius) {   /* average of the neighbors. The edge counts on past the edge */
+    for (let n = 0; n < count; n++) for (let z = 0; z < 3; z++) {
+      const at = i => n * next + Math.max(0, Math.min(length - 1, i)) * step + z, whole = Math.floor(radius), part = radius - whole, all = 2 * radius + 1;
+      let sum = 0;
+      for (let i = -whole; i <= whole; i++) sum += from[at(i)];
+      for (let i = 0; i < length; i++) {
+        to[at(i)] = (sum + part * (from[at(i - whole - 1)] + from[at(i + whole + 1)])) / all;
+        sum += from[at(i + whole + 1)] - from[at(i - whole)];
+      }
+    }
+  }
+  function colorful(d, i, amount) { const gray = .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; for (let z = 0; z < 3; z++) d[i + z] = gray + (d[i + z] - gray) * amount; }
+  function paint() {
+    const scale = Math.min(3, devicePixelRatio || 1), W = Math.round(view.w * scale), H = Math.round(view.h * scale);
+    if (!W || !H) return;
+    /* small first: blurring a small picture is quick, and nothing sharp is left to lose */
+    const shrink = Math.max(1, Math.min(6, BLUR / 5)), w = Math.ceil(view.w / shrink), h = Math.ceil(view.h / shrink);
+    soft.width = rich.width = w; soft.height = rich.height = h;
+    const g = soft.getContext('2d', P3);
+    if (picture) {
+      let from = picture, fw = picture.width, fh = picture.height;
+      const s = Math.max(w / fw, h / fh);
+      while (fw * s < fw / 2) {   /* by halves, so no detail is skipped */
+        const half = document.createElement('canvas'); half.width = Math.ceil(fw / 2); half.height = Math.ceil(fh / 2);
+        if (half.width <= picture.width * s) break;
+        half.getContext('2d').drawImage(from, 0, 0, half.width, half.height); from = half; fw = half.width; fh = half.height;
+      }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, (w - picture.width * s) / 2, (h - picture.height * s) / 2, picture.width * s, picture.height * s);
+    } else {
+      const fill = g.createLinearGradient(0, 0, w * .4, h);
+      fill.addColorStop(0, '#27406d'); fill.addColorStop(.55, '#5b3b73'); fill.addColorStop(1, '#b0606a');
+      g.fillStyle = fill; g.fillRect(0, 0, w, h);
+    }
+    const image = g.getImageData(0, 0, w, h), d = image.data;
+    let a = Float32Array.from(d), b = new Float32Array(a.length);
+    const radius = Math.sqrt((BLUR / shrink) ** 2 + .25) - .5;   /* three averages in a row look like Apple's smooth blur */
+    if (radius > 0) for (let i = 0; i < 3; i++) { blurRow(a, b, h, w, 4, w * 4, radius); blurRow(b, a, w, h, w * 4, 4, radius); }
+    for (let i = 0; i < a.length; i += 4) {
+      const gray = .2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2], dark = darker[Math.round(Math.max(0, Math.min(255, gray)))];
+      for (let z = 0; z < 3; z++) d[i + z] = a[i + z] = Math.max(0, Math.min(255, dark + (a[i + z] - gray) * COLOR)) * .75 + 12.75;
+    }
+    g.putImageData(image, 0, 0);
+    for (let i = 0; i < a.length; i += 4) { colorful(a, i, BUTTON_COLOR); for (let z = 0; z < 3; z++) d[i + z] = a[i + z]; }
+    rich.getContext('2d', P3).putImageData(image, 0, 0);
+    const wall = $('wall'); wall.width = W; wall.height = H;
+    const big = wall.getContext('2d', P3); big.imageSmoothingQuality = 'high'; big.drawImage(soft, 0, 0, W, H);
+    const u = Math.min(W / L.W, H / L.H), glass = $('glass');
+    glass.width = Math.round(L.W * u); glass.height = Math.round(L.H * u);
+    drawKey.place = { u, W, H, left: (W - L.W * u) / 2, top: (H - L.H * u) / 2 };
+    KEYS.forEach(drawKey);
+  }
+  function drawKey(k) {
+    const { u, W, H, left, top } = drawKey.place, g = $('glass').getContext('2d', P3), x = k.x * u, y = k.y * u, R = L.r * u, far = Math.ceil(R) + 2;
+    g.clearRect(Math.round(x) - far, Math.round(y) - far, far * 2, far * 2);
+    g.save(); g.beginPath(); g.arc(x, y, R, 0, 7);
+    /* one fill with the finished color, so the edge stays clean */
+    const fill = g.createPattern(rich, 'no-repeat');
+    fill.setTransform(new DOMMatrix([W / rich.width, 0, 0, H / rich.height, -left, -top]));
+    g.imageSmoothingQuality = 'high'; g.fillStyle = fill; g.fill();
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(255,255,255,${REST + (PRESSED - REST) * (k.lit || 0)})`; g.fill();
+    g.restore();
+  }
+  /* ---- A pressed button lights up at once and fades out over .85 seconds, quickly at first. Apple's timing. It doesn't grow ---- */
+  let fading = false;
+  function light(k, on) {
+    if (on) { k.held = true; k.lit = 1; drawKey(k); return; }
+    if (!k.held) return;
+    k.held = false; k.since = performance.now();
+    if (!fading) { fading = true; requestAnimationFrame(fade); }
+  }
+  function fade(now) {
+    fading = false;
+    for (const k of KEYS) {
+      if (!k.lit || k.held) continue;
+      const s = Math.cbrt(Math.max(0, Math.min(1, (now - k.since) / FADE_TIME)));
+      k.lit = 1 - s * s * (3 - 2 * s);
+      if (k.lit < .002) k.lit = 0; else fading = true;
+      drawKey(k);
+    }
+    if (fading) requestAnimationFrame(fade);
+  }
+  return { paint, light };
 }
 for (const ev of ['resize', 'pageshow']) addEventListener(ev, fitScreen);
 for (const ms of [300, 1000, 2500]) setTimeout(fitScreen, ms);   /* iPhones can settle on a size late without saying so */
@@ -427,6 +632,21 @@ let heldSince = 0;
 $('title').addEventListener('pointerdown', e => { heldSince = e.timeStamp; });
 $('title').addEventListener('pointerup', e => { if (heldSince && e.timeStamp - heldSince >= 1000) $('file').click(); heldSince = 0; });
 $('title').addEventListener('pointercancel', () => { heldSince = 0; });
+
+/* ---- Hidden switch: tap the circles to flip between 4 and 6 digits ---- */
+let flipFrom = null;
+function flipDigits() {
+  DIGITS = DIGITS === 6 ? 4 : 6; count = 0;
+  try { localStorage.setItem(DIGITS_KEY, DIGITS); } catch {}
+  build(L.size);
+}
+$('flip').addEventListener('pointerdown', e => { flipFrom = busy || !e.isPrimary ? null : [e.clientX, e.clientY]; });
+$('flip').addEventListener('pointercancel', () => { flipFrom = null; });
+$('flip').addEventListener('pointerup', e => {
+  const from = flipFrom; flipFrom = null;
+  if (busy || !from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 15) return;   /* a swipe isn't a tap */
+  flipDigits();
+});
 
 fitScreen();
 /* With automatic wallpapers in the App Clip, every opening starts fresh: the last wallpaper isn't kept */
@@ -631,6 +851,8 @@ let tapAt = null;   /* a swipe isn't a tap */
 $('tap').addEventListener('pointerdown', e => { tapAt = [e.clientX, e.clientY]; });
 $('tap').onclick = e => {
   if (tapAt && Math.hypot(e.clientX - tapAt[0], e.clientY - tapAt[1]) > 15) return;
+  const circles = $('flip').getBoundingClientRect();
+  if (e.clientX > circles.left && e.clientX < circles.right && e.clientY > circles.top && e.clientY < circles.bottom) { flipDigits(); return; }   /* on the circles: 4 or 6, and the next tap still gets the wallpaper */
   $('tap').hidden = true; $('setup').hidden = true;
   const id = newOrder(); copy(id);   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
   location.href = addId ? 'https://www.icloud.com/shortcuts/' + addId : `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
@@ -791,13 +1013,22 @@ addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = le
    and turning that off and on again after a swipe didn't help. ---- */
 (async () => {
   if (!window.Aura) return;
+  /* the phone's iOS version decides the look. If it isn't the one on screen, the page starts over once with the right one */
+  const phone = (async () => {
+    const info = await Aura.deviceInfo?.();
+    const version = parseInt(info?.systemVersion, 10), right = version >= 26 ? '26' : version >= 15 ? String(Math.min(version, 18)) : '';
+    if (right && !LOOK && right !== told) {
+      let kept = false; try { localStorage.setItem('look', right); kept = localStorage.getItem('look') === right; } catch {}
+      if (kept && Number(right) !== IOS) { location.reload(); return true; }
+    }
+    pixelsWide = Math.min(info?.screen?.nativeWidth || 0, info?.screen?.nativeHeight || 0); fitScreen();   /* shows if the iPhone is zoomed */
+    useLanguage(info?.locale?.languages);   /* the phone's own list, in case the page sees another one */
+  })().catch(() => {});
+  if (await Promise.race([phone, wait(1500)])) return;
+  showPage();
   let caps = null; try { caps = await Aura.capabilities(); } catch {}
   if (!caps || !caps.appClip) return;
   canClose = !!caps.quit;
-  Aura.deviceInfo?.().then(info => {
-    pixelsWide = Math.min(info?.screen?.nativeWidth || 0, info?.screen?.nativeHeight || 0); fitScreen();   /* shows if the iPhone is zoomed */
-    useLanguage(info?.locale?.languages);   /* the phone's own list, in case the page sees another one */
-  }).catch(() => {});
   try { await Aura.orientation.lock('portrait'); } catch {}
   startAuto();
 })();
