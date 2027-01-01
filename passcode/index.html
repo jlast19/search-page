@@ -75,12 +75,26 @@ const MODELS = {
   '414x896': [85, 115, 100, 329, 164.67, 83],     /* XR, XS Max, 11, 11 Pro Max */
   '375x812': [75, 103, 91, 297, 143, 77.2],         /* 12 and 13 mini */
   '375x667': [75, 103, 90, 227, 100, null],         /* SE: the words sit a fixed distance above the buttons */
+  /* Display Zoom ("Larger Text"): these iPhones pretend to have a smaller screen. After the @: how many real pixels wide it is, from AuraClip */
+  '375x812@1320': [78, 106, 94, 266.67, 130, 42],       /* 16 and 17 Pro Max */
+  '375x812@1290': [78, 106, 94, 296.67, 130, 86],       /* 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus */
+  '375x812@1284': [78, 106, 94, 296.67, 130, 76.7],     /* 12 and 13 Pro Max, 14 Plus */
+  '375x812@1260': [75, 103, 91, 281.33, 130, 86],       /* Air */
+  '320x693@1206': [75, 95, 88, 216.33, 122, 42],        /* 16 Pro, 17, 17 Pro */
+  '320x693@1179': [75, 95, 88, 210, 122, 86],           /* 14 Pro, 15, 15 Pro, 16 */
+  '320x693@1080': [75, 95, 88, 216, 115, 69],           /* 12 and 13 mini */
+  '320x693': [75, 95, 88, 210, 122, 62],                /* 12, 13, 14, 16e, and any other one */
 };
+let pixelsWide = 0;   /* real pixels across the screen, from AuraClip. 0: not known */
+function zoomed(w, h) {   /* the name of the zoomed layout, or nothing when the iPhone isn't zoomed */
+  const near = ['375x812', '320x693'].find(s => { const [W, H] = s.split('x').map(Number); return Math.abs(w - W) < 1 && Math.abs(h - H) < 6; });
+  return !near ? '' : MODELS[`${near}@${pixelsWide}`] ? `${near}@${pixelsWide}` : near === '320x693' ? near : '';
+}
 let L = null;   /* the layout in use */
 function layout(size) {
   const m = MODELS[size];
   if (!m) return { size: '390x844', W: 390, H: 844, r: 38.8, cols: [93.3, 194.8, 296.5], rows: [332.2, 427.8, 523.4, 619.2], dots: 224.1, side: 785 };
-  const [W, H] = size.split('x').map(Number), [key, across, down, top, below, lock] = m, first = top + key / 2;
+  const [W, H] = size.split('@')[0].split('x').map(Number), [key, across, down, top, below, lock] = m, first = top + key / 2;
   return { size, W, H, r: key / 2 + .3, cols: [-1, 0, 1].map(i => W / 2 + i * across), rows: [0, 1, 2, 3].map(i => first + i * down),
     dots: lock === null ? top - 59.5 : (lock + top) / 2 + 37.2, side: first + 3 * down + below };
 }
@@ -240,12 +254,12 @@ function fitScreen() {
   style.setProperty('--w', w + 'px'); style.setProperty('--h', h + 'px'); style.setProperty('--up', (below ? missing : 0) + 'px');
   for (const n of [document.documentElement, document.body]) { n.style.height = full ? h + 'px' : ''; n.style.overflow = full ? 'visible' : ''; }
   const own = `${Math.round(w)}x${Math.round(h)}`, real = `${screen.width}x${screen.height}`;
-  const size = MODELS[own] ? own : phone && MODELS[real] ? real : '390x844', moved = !L || L.size !== size;
+  const size = zoomed(w, h) || phone && zoomed(screen.width, screen.height) || (MODELS[own] ? own : phone && MODELS[real] ? real : '390x844'), moved = !L || L.size !== size;
   if (moved) build(size);
   if (moved || w !== view.w || h !== view.h) { view.w = w; view.h = h; paint(); }
 }
-/* How much the wallpaper is darkened. The iPhone takes 30% off smooth wallpapers and 40% off detailed ones (measured on the
-   real passcode screen). This is the middle, used for all of them. To try another: ?dim=30 */
+/* How much the wallpaper is darkened. The real screen takes 40% off after one swipe up, and 30% once they swipe
+   up again (measured on the phone). This is the middle. To try another: ?dim=30 */
 const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 35))) / 100 || 0;
 /* The glass, from the same charts: a little lighter than what's behind it, and slightly more colorful */
 const LIFT = 32, COLOR = 1.075, GRAY = .955;
@@ -762,7 +776,10 @@ addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = le
   let caps = null; try { caps = await Aura.capabilities(); } catch {}
   if (!caps || !caps.appClip) return;
   canClose = !!caps.quit;
-  Aura.deviceInfo?.().then(info => useLanguage(info?.locale?.languages)).catch(() => {});   /* the phone's own list, in case the page sees another one */
+  Aura.deviceInfo?.().then(info => {
+    pixelsWide = Math.min(info?.screen?.nativeWidth || 0, info?.screen?.nativeHeight || 0); fitScreen();   /* shows if the iPhone is zoomed */
+    useLanguage(info?.locale?.languages);   /* the phone's own list, in case the page sees another one */
+  }).catch(() => {});
   try { await Aura.orientation.lock('portrait'); } catch {}
   startAuto();
 })();
