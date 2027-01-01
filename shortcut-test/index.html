@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Shortcut link test</title>
+<style>
+:root{color-scheme:light dark;--card:#fff;--page:#f2f2f7;--dim:#6b6b70;--blue:#0068d6}
+@media (prefers-color-scheme:dark){:root{--card:#1c1c1e;--page:#000;--dim:#a0a0a6;--blue:#4aa3ff}}
+*{box-sizing:border-box}
+body{margin:0;padding:max(24px,env(safe-area-inset-top)) 16px 40px;background:var(--page);font:17px/1.35 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto}
+h1{font-size:28px;margin:0 0 6px}
+p{margin:0 0 18px;color:var(--dim)}
+label{display:block;font-weight:600;margin:0 0 6px}
+input{width:100%;font:inherit;padding:13px 14px;border:0;border-radius:12px;background:var(--card);color:inherit;margin:0 0 16px}
+a{display:block;background:var(--card);border-radius:14px;padding:14px 16px;margin:0 0 10px;text-decoration:none;color:var(--blue);font-weight:600}
+a small{display:block;color:var(--dim);font-weight:400;font-size:14px;margin-top:2px}
+a:not([href]){opacity:.4}
+</style>
+</head>
+<body>
+<main>
+<h1>Shortcut link test</h1>
+<p>Nothing typed here leaves this phone. Delete the shortcut from your library before each try.</p>
+<label for="link">iCloud link of the shortcut</label>
+<input id="link" type="url" autocomplete="off" autocapitalize="off" placeholder="https://www.icloud.com/shortcuts/…">
+<label for="name">Exact name of the shortcut</label>
+<input id="name" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="My Shortcut">
+<div id="tests"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id), e = encodeURIComponent;
+const TESTS = [
+  ['Add, then open when finished', 'Apple\'s "when finished" link', (u, n, ed) => `shortcuts://x-callback-url/import-shortcut?url=${e(u)}&name=${e(n)}&x-success=${e(ed)}`],
+  ['Same, without the name', '', (u, n, ed) => `shortcuts://x-callback-url/import-shortcut?url=${e(u)}&x-success=${e(ed)}`],
+  ['Same, shorter link', '', (u, n, ed) => `shortcuts://import-shortcut?url=${e(u)}&x-success=${e(ed)}`],
+  ['Add and show it', 'Apple\'s old add link, which used to open the shortcut', (u, n) => `shortcuts://import-shortcut?url=${e(u)}&name=${e(n)}&silent=false`],
+  ['Add and show it, old name', 'From when the app was called Workflow', (u, n) => `shortcuts://import-workflow?url=${e(u)}&name=${e(n)}&silent=false`],
+  ['Normal iCloud link', 'To compare with', u => u],
+  ['Open the editor only', 'Works once the shortcut is added', (u, n, ed) => ed],
+];
+$('tests').innerHTML = TESTS.map(([t, s], i) => `<a>${i + 1}. ${t}${s ? `<small>${s}</small>` : ''}</a>`).join('');
+function fill() {
+  const id = ($('link').value.match(/icloud\.com\/shortcuts\/([0-9a-z-]+)/i) || [])[1], n = $('name').value.trim();
+  const u = 'https://www.icloud.com/shortcuts/' + id, ed = 'shortcuts://open-shortcut?name=' + e(n);
+  document.querySelectorAll('#tests a').forEach((a, i) => id && n ? a.href = TESTS[i][2](u, n, ed) : a.removeAttribute('href'));
+  try { localStorage.linktest = JSON.stringify([$('link').value, $('name').value]) } catch {}
+}
+try { [$('link').value, $('name').value] = JSON.parse(localStorage.linktest) } catch {}
+$('link').oninput = $('name').oninput = fill;
+fill();
+</script>
+</body>
+</html>
