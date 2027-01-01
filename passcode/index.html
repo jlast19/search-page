@@ -85,8 +85,10 @@ const MODELS = {
   '320x693@1080': [75, 95, 88, 216, 115, 69],           /* 12 and 13 mini */
   '320x693': [75, 95, 87.67, 209.9, 122.7, 62.1],       /* 12, 13, 14, 16e, and any other one. Measured on a real one */
 };
-/* Measured on the real zoomed screen: there the numbers and letters keep their full size, and some words have other widths, in points */
-const FINE = { '320x693': { reason: [179.3, 119.7], cancel: 54.4, letters: { TUV: 23.5, WXYZ: 34.7 } } };
+/* Size of the numbers, size of the letters, how far the letters sit below the numbers. Apple has a fixed size for each screen
+   (iOS 26.1), it doesn't follow the button. Measured on a real one: 390x844 and the zoomed 320x693 */
+const TEXT = { '414x896': [40, 12, 16], '428x926': [41, 12, 14], '430x932': [41, 12, 14], '440x956': [41, 12, 14], '375x812': [36, 10, 14], '375x667': [36, 10, 14] };
+const textSizes = size => TEXT[size] || (size.includes('@') ? [36, 10, 14] : [37, 10, 14]);
 let pixelsWide = 0;   /* real pixels across the screen, from AuraClip. 0: not known */
 function zoomed(w, h) {   /* the name of the zoomed layout, or nothing when the iPhone isn't zoomed */
   const near = ['375x812', '320x693'].find(s => { const [W, H] = s.split('x').map(Number); return Math.abs(w - W) < 1 && Math.abs(h - H) < 6; });
@@ -101,14 +103,14 @@ function layout(size) {
     dots: lock === null ? top - 59.5 : (lock + top) / 2 + 37.2, side: first + 3 * down + below };
 }
 /* letters under each number, and how wide they are */
-const LETTERS = { 2:['ABC', 24], 3:['DEF', 21.1], 4:['GHI', 20.3], 5:['JKL', 21.5], 6:['MNO', 25.7], 7:['PQRS', 30.8], 8:['TUV', 22.4], 9:['WXYZ', 33.8] };
+const LETTERS = { 2:['ABC', 24], 3:['DEF', 21.1], 4:['GHI', 20.3], 5:['JKL', 21.5], 6:['MNO', 25.7], 7:['PQRS', 30.8], 8:['TUV', 23.6], 9:['WXYZ', 34.6] };
 const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => ({ n }));   /* build() fills in where they are */
 
 /* ---- Words. Thickness and size were measured on the real screen. The spacing is adjusted until each word is as wide as the real one ---- */
 const pen = document.createElement('canvas').getContext('2d'), FONT = '-apple-system,"SF Pro Text","Segoe UI",sans-serif';
 const inkWidth = (text, size, weight) => { pen.font = `${weight} ${size * 10}px ${FONT}`; const m = pen.measureText(text); return (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 10; };
 function word(text, x, baseline, size, weights, width, most) {
-  if (most && !width) size *= Math.min(1, most / inkWidth(text, size, weights[0]));
+  if (most && !width) { pen.font = `${weights[0]} ${size}px ${FONT}`; size *= Math.min(1, most / Math.max(inkWidth(text, size, weights[0]), pen.measureText(text).width)); }   /* small letters are a bit wider than big ones */
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
   let weight = weights[0], gap = 0;
   if (width) {
@@ -212,23 +214,23 @@ function build(size) {
   if (reason.length === 1 && !touch) L.dots -= 9;   /* one line instead of two: still centered above the buttons */
   document.documentElement.lang = language;   /* picks the right shapes for Chinese and Japanese */
   $('words').style.direction = RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr';
-  const style = document.documentElement.style, fine = FINE[size], z = fine ? 1 : L.r / 38.8;
+  const style = document.documentElement.style, [number, letter, below] = textSizes(L.size);
   for (const [name, v] of [['--W', L.W], ['--H', L.H], ['--key', L.r * 2], ['--dots', L.dots], ['--side', L.side]]) style.setProperty(name, v);
   $('words').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
   for (const old of $('words').querySelectorAll('text, .label')) old.remove();
   const mid = L.W / 2;
   word(say[0], mid, L.dots - 36.2 - 18.1 * reason.length, 22, [500], english ? 152.4 : 0, L.W - 40);
-  reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? (fine ? fine.reason : [182.8, touch ? 0 : 121.1])[i] : 0, L.W - 40));
+  reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? [179.6, touch ? 0 : 120][i] : 0, L.W - 40));
   KEYS.forEach((k, i) => {
     k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
     k.label = document.createElementNS('http://www.w3.org/2000/svg', 'g'); k.label.setAttribute('class', 'label'); $('words').append(k.label);
-    k.label.append(word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1) * z, 37.1 * z, [600]));
-    if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 10.2 * z, [700], fine?.letters[LETTERS[k.n][0]] || LETTERS[k.n][1] * z));
+    k.label.append(word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1 * number / 37), 37.1 * number / 37, [600]));
+    if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 6.4 + below, 1.02 * letter, [700], LETTERS[k.n][1] * letter / 10));
     k.button.style.left = `calc(${k.x - L.r} * var(--u))`; k.button.style.top = `calc(${k.y - L.r} * var(--u))`;
   });
   const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3, room = Math.min(2 * left - 16, right - left - 12);   /* long words get smaller instead of running off the screen */
   emergencyWord = word(say[3], left, y, 17.25, [500], english ? 89.5 : 0, room);
-  cancelWord = word(say[4], right, y, 17.25, [500], english ? fine?.cancel || 53.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
+  cancelWord = word(say[4], right, y, 17.25, [500], english ? 54.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
   if (english) deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
   $('title').setAttribute('aria-label', say[0]); $('emergency').setAttribute('aria-label', say[3]);
   $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
