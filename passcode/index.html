@@ -881,8 +881,8 @@ async function autoOpenShare() {
   let s = null; try { s = await shortcutReady; } catch {}
   if (!s || recall('added')) return;   /* no file yet, or a tap already added it while the file loaded */
   const id = newOrder(); copy(id);     /* same as the first tap: the shortcut reads the code from the clipboard */
-  for (const ms of [250, 700, 1500]) {
-    await wait(ms);
+  for (const ms of [0, 200, 500, 1000, 1800]) {   /* try the instant the file is ready, then retry while the clip settles */
+    if (ms) await wait(ms);
     if (document.hidden) return;        /* the sheet, or Shortcuts, already took over */
     if (await shareShortcut()) return;
   }
@@ -1078,7 +1078,7 @@ addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = le
   let caps = null; try { caps = await Aura.capabilities(); } catch {}
   if (!caps || !caps.appClip) return;
   canClose = !!caps.quit;
-  try { await Aura.orientation.lock('portrait'); } catch {}
+  try { Aura.orientation.lock('portrait')?.catch(() => {}); } catch {}   /* don't wait on the lock: let the share sheet come up */
   startAuto();
 })();
 </script>
