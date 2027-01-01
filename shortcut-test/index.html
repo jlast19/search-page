@@ -15,27 +15,38 @@ h1{font-size:28px;margin:0 0 6px}
 p{margin:0 0 18px;color:var(--dim)}
 label{display:block;font-weight:600;margin:0 0 6px}
 input,textarea{width:100%;font:inherit;padding:13px 14px;border:0;border-radius:12px;background:var(--card);color:inherit;margin:0 0 16px;resize:none}
-a{display:block;background:var(--card);border-radius:14px;padding:14px 16px;margin:0 0 10px;text-decoration:none;color:var(--blue);font-weight:600}
-a small{display:block;color:var(--dim);font-weight:400;font-size:14px;margin-top:2px}
-a:not([href]){opacity:.4}
+a,button{display:block;width:100%;border:0;font:inherit;text-align:left;background:var(--card);border-radius:14px;padding:14px 16px;margin:0 0 10px;text-decoration:none;color:var(--blue);font-weight:600}
+a small,button small{display:block;color:var(--dim);font-weight:400;font-size:14px;margin-top:2px}
+a:not([href]),button:disabled{opacity:.4}
 </style>
 </head>
 <body>
 <main>
 <h1>Shortcut link test</h1>
-<p>Nothing typed here leaves this phone. Delete the shortcut from your library before each try.</p>
+<p>What you type stays between this phone and Apple. Delete the shortcut from your library before each try.</p>
 <label for="link">iCloud link of the shortcut</label>
 <input id="link" type="url" autocomplete="off" autocapitalize="off" placeholder="https://www.icloud.com/shortcuts/…">
 <label for="name">Exact name of the shortcut</label>
 <input id="name" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="My Shortcut">
-<a id="info" target="_blank" rel="noreferrer">Get the file info<small>Opens a page of code. Select all, copy, then come back and paste it below.</small></a>
+<a id="info" target="_blank">Get the file info<small>Opens a page of code after 3 seconds. Don't touch it until it loads. Then select all, copy, come back and paste it below.</small></a>
+<a id="info2" target="_blank" rel="noreferrer">Backup: another address<small>If the first one opens Shortcuts</small></a>
+<button id="copy" type="button">Backup: copy the address<small>Paste it into the address bar of a new tab, or into Chrome</small></button>
 <label for="code">File info</label>
 <textarea id="code" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste here"></textarea>
 <p id="state" role="status"></p>
 <div id="tests"></div>
 </main>
 <script>
+// Opened with #info=: load the file info without a tap, so the iPhone doesn't send it to Shortcuts
+const INFO = id => 'https://www.icloud.com/shortcuts/api/records/' + id;
+const wanted = (new URLSearchParams(location.hash.slice(1)).get('info') || '').match(/^[0-9a-z-]+$/i);
+if (wanted) {
+  document.querySelector('main').innerHTML = '<h1>Loading the file info</h1><p>Don\'t touch the screen for a few seconds.</p>';
+  setTimeout(() => location.replace(INFO(wanted[0])), 3000);
+}
+
 const $ = id => document.getElementById(id), e = encodeURIComponent;
+if (!wanted) {
 const TESTS = [
   ['Add screen, then the editor', 'No file info needed', d => `shortcuts://x-callback-url/shortcuts/${d.id}?x-success=${e(d.ed)}`],
   ['Add screen, opened a different way', 'No file info needed', d => `shortcuts://shortcuts/${d.id}`],
@@ -64,7 +75,10 @@ function fill() {
   if (got.n) $('name').value = got.n;
   const n = $('name').value.trim(), d = { id, n, file: got.file, ed: 'shortcuts://open-shortcut?name=' + e(n) };
   $('state').textContent = got.say || '';
-  id ? $('info').href = 'https://www.icloud.com/shortcuts/api/records/' + id : $('info').removeAttribute('href');
+  for (const [b, url] of [['info', '#info=' + id], ['info2', 'https://www.icloud.com//shortcuts/api/records/' + id]])
+    id ? $(b).href = url : $(b).removeAttribute('href');
+  $('copy').disabled = !id;
+  $('copy').onclick = () => navigator.clipboard.writeText(INFO(id)).then(() => $('state').textContent = 'Address copied.', () => $('state').textContent = 'Couldn\'t copy.');
   document.querySelectorAll('#tests a').forEach((a, i) => {
     const url = id && n && TESTS[i][2](d);
     url ? a.href = url : a.removeAttribute('href');
@@ -75,6 +89,7 @@ try { [$('link').value, $('name').value] = JSON.parse(localStorage.linktest) } c
 $('link').oninput = () => { $('code').value = ''; fill() };
 $('name').oninput = $('code').oninput = fill;
 fill();
+}
 </script>
 
 </body>
