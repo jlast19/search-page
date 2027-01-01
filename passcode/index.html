@@ -109,8 +109,19 @@ const KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => ({ n }));   /* build() fill
 /* ---- Words. Thickness and size were measured on the real screen. The spacing is adjusted until each word is as wide as the real one ---- */
 const pen = document.createElement('canvas').getContext('2d'), FONT = '-apple-system,"SF Pro Text","Segoe UI",sans-serif';
 const inkWidth = (text, size, weight) => { pen.font = `${weight} ${size * 10}px ${FONT}`; const m = pen.measureText(text); return (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 10; };
+/* The iPhone leaves out the closer pairs of Apple's font here (the o belongs under the arm of the Y). So each English letter gets
+   its own place: where it starts, in points from the middle of the word. From Apple's font, fitted to the real screen */
+const PLACES = {
+  'Enter Passcode': [-77.25, -64.49, -51.97, -44.54, -32.4, -24.47, -19.28, -6.38, 5.48, 16.55, 27.73, 39.61, 52.17, 65.26],
+  'Your passcode is required': [-92.23, -83.55, -74.64, -65.77, -59.9, -55.9, -46.66, -38.3, -30.48, -22.52, -14.1, -5.19, 4.1, 12.71, 16.71, 20.52, 28.48, 32.48, 38.16, 46.77, 55.99, 64.87, 68.67, 74.34, 82.96],
+  'to enable Face ID': [-61.14, -55.64, -46.75, -42.77, -34.16, -25.3, -16.95, -7.67, -3.79, 4.82, 8.8, 16.94, 25.29, 33.7, 42.3, 46.3, 50.45],
+  'to enable Touch ID': [-65.99, -60.5, -51.6, -47.62, -39.02, -30.16, -21.8, -12.52, -8.63, -0.03, 3.96, 12.04, 20.94, 29.8, 38.22, 47.15, 51.14, 55.29],
+  'Emergency': [-46.15, -35.91, -20.75, -10.93, -4.5, 6.02, 15.84, 25.96, 35.59],
+  'Cancel': [-27.73, -15.47, -5.98, 4.1, 13.67, 23.45],
+  'Delete': [-26.33, -13.9, -4.1, 0.29, 10.1, 16.32],
+};
 function word(text, x, baseline, size, weights, width, most) {
-  if (most && !width) { pen.font = `${weights[0]} ${size}px ${FONT}`; size *= Math.min(1, most / Math.max(inkWidth(text, size, weights[0]), pen.measureText(text).width)); }   /* small letters are a bit wider than big ones */
+  if (most && !width) { const ink = inkWidth(text, size, weights[0]); pen.font = `${weights[0]} ${size}px ${FONT}`; size *= Math.min(1, most / Math.max(ink, pen.measureText(text).width)); }   /* small letters are a bit wider than big ones */
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
   let weight = weights[0], gap = 0;
   if (width) {
@@ -119,6 +130,8 @@ function word(text, x, baseline, size, weights, width, most) {
   }
   el.setAttribute('x', x + gap / 2); el.setAttribute('y', baseline);   /* the last letter also gets a gap after it, so shift by half */
   el.style.cssText = `font-size:${size}px;font-weight:${weight};letter-spacing:${gap}px`;
+  const places = PLACES[text];
+  if (places) { el.setAttribute('x', places.map(p => (x + p).toFixed(2)).join(' ')); el.style.cssText = `font-size:${size}px;font-weight:${weights[0]};text-anchor:start`; }
   el.textContent = text; $('words').append(el);
   return el;
 }
@@ -231,7 +244,6 @@ function build(size) {
   const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3, room = Math.min(2 * left - 16, right - left - 12);   /* long words get smaller instead of running off the screen */
   emergencyWord = word(say[3], left, y, 17.25, [500], english ? 89.5 : 0, room);
   cancelWord = word(say[4], right, y, 17.25, [500], english ? 54.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
-  if (english) deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
   $('title').setAttribute('aria-label', say[0]); $('emergency').setAttribute('aria-label', say[3]);
   $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
   $('dots').innerHTML = Array.from({ length: DIGITS }, (_, i) => `<circle cx="${mid + (i - (DIGITS - 1) / 2) * 37}" cy="${L.dots}" r="5.9"/>`).join('');
