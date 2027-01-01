@@ -783,7 +783,7 @@ function addShortcut() {
   stopListening(); leftToAdd = false; auto.got = {};
   const trip = { code: newCode(), at: Date.now() };
   store('trip', trip); store('adding', Date.now()); if (!fixedCode) copy(trip.code);
-  location.href = 'https://www.icloud.com/shortcuts/' + addId;
+  shareShortcut().then(ok => { if (!ok) location.href = 'https://www.icloud.com/shortcuts/' + addId; });
 }
 /* Back from adding it: if play was pressed the picture is on its way. If nothing is there yet, offer Start as well */
 function added() {
@@ -840,6 +840,53 @@ async function prepareOrder() {
   } catch {}   /* then the page cuts the wallpaper and starts Flux itself */
 }
 if (photo.worker) prepareOrder();
+/* ---- The share sheet that adds the shortcut. The real file is not in this public page: the Worker fetches it from
+   iCloud (&add=<link> gives its id, &worker=<address> and &code=<pass> reach the Worker) and hands it to Shortcuts.
+   Fetched once at load; the bytes don't expire, only iCloud's download link does, and the Worker gets a fresh one each call ---- */
+const shortcutReady = (async () => {
+  if (!addId || !photo.worker) return null;
+  try {
+    const r = await fetch(`${photo.worker}/shortcut?id=${addId}`, { headers: { 'x-pass': options.get('code') || '' }, cache: 'no-store', signal: AbortSignal.timeout(15e3) });
+    if (!r.ok) return null;
+    const bytes = await r.arrayBuffer();
+    if (new TextDecoder().decode(bytes.slice(0, 4)) !== 'AEA1') return null;   /* a signed shortcut always starts like this */
+    const name = decodeURIComponent(r.headers.get('X-Name') || 'Shortcut') + '.shortcut';
+    const file = new File([bytes], name, { type: 'application/octet-stream' });
+    const data = await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(file); });
+    return { file, data, name };
+  } catch { return null; }
+})();
+let sharing = false;
+/* Opens the share sheet with the file. Returns false only if it couldn't, so the caller can fall back to the iCloud link */
+async function shareShortcut() {
+  if (sharing) return true;
+  let s = null; try { s = await shortcutReady; } catch {}
+  if (!s) return false;
+  sharing = true;
+  try {
+    if (window.Aura && Aura.share) await Aura.share({ files: [{ data: s.data, type: 'application/octet-stream', name: s.name }] });
+    else if (navigator.canShare && navigator.canShare({ files: [s.file] })) await navigator.share({ files: [s.file] });
+    else return false;
+    return true;
+  } catch (err) { return !!(err && err.name === 'AbortError'); }   /* the user closing the sheet still counts as opened */
+  finally { sharing = false; }
+}
+/* First open in the App Clip: bring the share sheet up by itself, like the working example. The clip may still be
+   sliding in, so a refusal is retried. Only before it's been added; after that, taps run the keypad. The tap overlay
+   stays as the button for when someone closes the sheet */
+let autoOpened = false;
+async function autoOpenShare() {
+  if (autoOpened || !window.Aura || !addId || recall('added')) return;
+  autoOpened = true;
+  let s = null; try { s = await shortcutReady; } catch {}
+  if (!s || recall('added')) return;   /* no file yet, or a tap already added it while the file loaded */
+  const id = newOrder(); copy(id);     /* same as the first tap: the shortcut reads the code from the clipboard */
+  for (const ms of [250, 700, 1500]) {
+    await wait(ms);
+    if (document.hidden) return;        /* the sheet, or Shortcuts, already took over */
+    if (await shareShortcut()) return;
+  }
+}
 function newOrder() {
   const id = nextOrder || 'pc' + hex(crypto.getRandomValues(new Uint8Array(20)));
   prepareOrder();
@@ -856,10 +903,11 @@ $('tap').onclick = e => {
   if (e.clientX > circles.left && e.clientX < circles.right && e.clientY > circles.top && e.clientY < circles.bottom) { flipDigits(); return; }   /* on the circles: 4 or 6, and the next tap still gets the wallpaper */
   $('tap').hidden = true; $('setup').hidden = true;
   const id = newOrder(); copy(id);   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
-  location.href = addId ? 'https://www.icloud.com/shortcuts/' + addId : `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
+  if (addId) shareShortcut().then(ok => { if (!ok) location.href = 'https://www.icloud.com/shortcuts/' + addId; });
+  else location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
   setTimeout(() => { if (!document.hidden && !photo.left) { store('order', null); waitForTap(); } }, 4000);   /* Shortcuts didn't open: the next tap tries again */
 };
-function startPhoto() { photo.on = true; $('setup').hidden = true; if (order()) pickUp(); else waitForTap(); }
+function startPhoto() { photo.on = true; $('setup').hidden = true; if (order()) pickUp(); else { waitForTap(); autoOpenShare(); } }
 function photoTap() { if (photo.busy) return; if (photo.file) cleanPhoto(photo.file); else startPhoto(); }
 async function pickUp() {
   const o = order(), round = ++photo.round;
