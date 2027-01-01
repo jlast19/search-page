@@ -83,8 +83,10 @@ const MODELS = {
   '320x693@1206': [75, 95, 88, 216.33, 122, 42],        /* 16 Pro, 17, 17 Pro */
   '320x693@1179': [75, 95, 88, 210, 122, 86],           /* 14 Pro, 15, 15 Pro, 16 */
   '320x693@1080': [75, 95, 88, 216, 115, 69],           /* 12 and 13 mini */
-  '320x693': [75, 95, 88, 210, 122, 62],                /* 12, 13, 14, 16e, and any other one */
+  '320x693': [75, 95, 87.67, 209.9, 122.7, 62.1],       /* 12, 13, 14, 16e, and any other one. Measured on a real one */
 };
+/* Measured on the real zoomed screen: there the numbers and letters keep their full size, and some words have other widths, in points */
+const FINE = { '320x693': { reason: [179.3, 119.7], cancel: 54.4, letters: { TUV: 23.5, WXYZ: 34.7 } } };
 let pixelsWide = 0;   /* real pixels across the screen, from AuraClip. 0: not known */
 function zoomed(w, h) {   /* the name of the zoomed layout, or nothing when the iPhone isn't zoomed */
   const near = ['375x812', '320x693'].find(s => { const [W, H] = s.split('x').map(Number); return Math.abs(w - W) < 1 && Math.abs(h - H) < 6; });
@@ -210,23 +212,23 @@ function build(size) {
   if (reason.length === 1 && !touch) L.dots -= 9;   /* one line instead of two: still centered above the buttons */
   document.documentElement.lang = language;   /* picks the right shapes for Chinese and Japanese */
   $('words').style.direction = RIGHT_TO_LEFT.includes(language) ? 'rtl' : 'ltr';
-  const style = document.documentElement.style, z = L.r / 38.8;
+  const style = document.documentElement.style, fine = FINE[size], z = fine ? 1 : L.r / 38.8;
   for (const [name, v] of [['--W', L.W], ['--H', L.H], ['--key', L.r * 2], ['--dots', L.dots], ['--side', L.side]]) style.setProperty(name, v);
   $('words').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
   for (const old of $('words').querySelectorAll('text, .label')) old.remove();
   const mid = L.W / 2;
   word(say[0], mid, L.dots - 36.2 - 18.1 * reason.length, 22, [500], english ? 152.4 : 0, L.W - 40);
-  reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? [182.8, touch ? 0 : 121.1][i] : 0, L.W - 40));
+  reason.forEach((line, i) => word(line, mid, L.dots - 30.5 - 18.1 * (reason.length - 1 - i), 15, [500], english ? (fine ? fine.reason : [182.8, touch ? 0 : 121.1])[i] : 0, L.W - 40));
   KEYS.forEach((k, i) => {
     k.x = L.cols[k.n ? i % 3 : 1]; k.y = L.rows[k.n ? i / 3 | 0 : 3];
     k.label = document.createElementNS('http://www.w3.org/2000/svg', 'g'); k.label.setAttribute('class', 'label'); $('words').append(k.label);
     k.label.append(word(String(k.n), k.x, k.y + (k.n ? 6.3 : 13.1) * z, 37.1 * z, [600]));
-    if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 10.2 * z, [700], LETTERS[k.n][1] * z));
+    if (LETTERS[k.n]) k.label.append(word(LETTERS[k.n][0], k.x, k.y + 20.4 * z, 10.2 * z, [700], fine?.letters[LETTERS[k.n][0]] || LETTERS[k.n][1] * z));
     k.button.style.left = `calc(${k.x - L.r} * var(--u))`; k.button.style.top = `calc(${k.y - L.r} * var(--u))`;
   });
   const left = L.cols[0] + .2, right = L.cols[2] - .2, y = L.side + 5.3, room = Math.min(2 * left - 16, right - left - 12);   /* long words get smaller instead of running off the screen */
   emergencyWord = word(say[3], left, y, 17.25, [500], english ? 89.5 : 0, room);
-  cancelWord = word(say[4], right, y, 17.25, [500], english ? 53.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
+  cancelWord = word(say[4], right, y, 17.25, [500], english ? fine?.cancel || 53.4 : 0, room); deleteWord = word(say[5], right, y, 17.25, [500], 0, room);
   if (english) deleteWord.style.letterSpacing = cancelWord.style.letterSpacing;
   $('title').setAttribute('aria-label', say[0]); $('emergency').setAttribute('aria-label', say[3]);
   $('emergency').style.left = `calc(${left} * var(--u))`; $('cancel').style.left = `calc(${right} * var(--u))`;
