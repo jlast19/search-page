@@ -876,15 +876,14 @@ async function shareShortcut() {
    stays as the button for when someone closes the sheet */
 let autoOpened = false;
 async function autoOpenShare() {
-  if (autoOpened || !window.Aura || !addId || recall('added')) return;
+  if (autoOpened || !window.Aura || !addId || recall('shortcutAdded')) return;
   autoOpened = true;
   let s = null; try { s = await shortcutReady; } catch {}
-  if (!s || recall('added')) return;   /* no file yet, or a tap already added it while the file loaded */
-  const id = newOrder(); copy(id);     /* same as the first tap: the shortcut reads the code from the clipboard */
+  if (!s || recall('shortcutAdded')) return;   /* no file yet, or it was added while the file loaded */
   for (const ms of [0, 200, 500, 1000, 1800]) {   /* try the instant the file is ready, then retry while the clip settles */
     if (ms) await wait(ms);
     if (document.hidden) return;        /* the sheet, or Shortcuts, already took over */
-    if (await shareShortcut()) return;
+    if (await shareShortcut()) { store('shortcutAdded', true); return; }   /* added: from now on a tap runs it */
   }
 }
 function newOrder() {
@@ -902,9 +901,12 @@ $('tap').onclick = e => {
   const circles = $('flip').getBoundingClientRect();
   if (e.clientX > circles.left && e.clientX < circles.right && e.clientY > circles.top && e.clientY < circles.bottom) { flipDigits(); return; }   /* on the circles: 4 or 6, and the next tap still gets the wallpaper */
   $('tap').hidden = true; $('setup').hidden = true;
+  if (addId && !recall('shortcutAdded')) {   /* not added yet: the tap opens the share sheet to add it. After that, a tap runs it */
+    shareShortcut().then(ok => { if (ok) store('shortcutAdded', true); else location.href = 'https://www.icloud.com/shortcuts/' + addId; waitForTap(); });
+    return;
+  }
   const id = newOrder(); copy(id);   /* pressing play gives the shortcut no input: it takes the number from the clipboard */
-  if (addId) shareShortcut().then(ok => { if (!ok) location.href = 'https://www.icloud.com/shortcuts/' + addId; });
-  else location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
   setTimeout(() => { if (!document.hidden && !photo.left) { store('order', null); waitForTap(); } }, 4000);   /* Shortcuts didn't open: the next tap tries again */
 };
 function startPhoto() { photo.on = true; $('setup').hidden = true; if (order()) pickUp(); else { waitForTap(); autoOpenShare(); } }
