@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Add Shortcut</title>
+<link rel="preload" href="shortcut.shortcut" as="fetch" crossorigin>
 <style>
 :root{color-scheme:light dark;--page:#f2f2f7;--ink:#000;--dim:#6b6b70;--blue:#0068d6;--card:#fff}
 @media (prefers-color-scheme:dark){:root{--page:#000;--ink:#fff;--dim:#a0a0a6;--blue:#0a6fe0;--card:#1c1c1e}}
@@ -48,15 +49,32 @@ async function load() {
   data = await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(file) });
   $('add').disabled = false;
 }
-$('add').onclick = async () => {
-  say('');
+let open = false;
+async function share() {
+  if (open) return;
+  open = true;
   try {
     if (window.Aura && Aura.share) await Aura.share({ files: [{ data, type: TYPE, name: fileName }] });
     else if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
-    else say('This browser can\'t do that. Use Download instead.');
-  } catch (err) { if (err && err.name !== 'AbortError') say('That didn\'t work. Use Download instead.') }
+    else throw new Error('no share sheet');
+  } finally { open = false }
+}
+$('add').onclick = async () => {
+  say('');
+  try { await share() }
+  catch (err) { if (err && err.name !== 'AbortError') say('That didn\'t work. Use Download instead.') }
 };
-load().catch(() => say('The shortcut couldn\'t be loaded.'));
+
+// In the App Clip the share sheet opens by itself, once. Safari only allows it after a tap.
+// The App Clip may still be sliding in, so a refusal is tried again a few times.
+async function openByItself() {
+  if (!(window.Aura && Aura.share)) return;
+  for (const wait of [250, 700, 1500]) {
+    await new Promise(r => setTimeout(r, wait));
+    try { await share(); return } catch (err) { if (err && err.name === 'AbortError') return }
+  }
+}
+load().then(openByItself, () => say('The shortcut couldn\'t be loaded.'));
 </script>
 </body>
 </html>
