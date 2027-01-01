@@ -357,6 +357,8 @@ function build(size) {
   draw();
 }
 
+/* Looks up a value between the rows of a table. The glass uses it, and trueColors() too */
+const read = (table, v) => { for (let i = 1; i < table.length; i++) if (v <= table[i][0]) { const [a, b] = table[i - 1], [c, d] = table[i]; return b + (d - b) * Math.max(0, v - a) / (c - a); } return table[table.length - 1][1]; };
 let picture = null;
 /* ---- Full screen. Opened from the Home Screen, iPhones report a shorter screen than there is, so use the real height.
    If the page starts below the clock instead of behind it, everything moves up by that much so it still lines up with the real one ---- */
@@ -383,7 +385,6 @@ function look26() {
   const BEND = [[0, 0], [.587, .587], [.609, .598], [.652, .63], [.696, .644], [.739, .652], [.804, .652], [.826, .641], [.848, .63], [.87, .62], [.891, .587], [.913, .565], [.935, .522], [.957, .46], [.978, .29], [1.02, .1]];
   /* [distance, extra light at the very top and bottom] */
   const SHINE = [[.87, 0], [.913, 10], [.935, 14], [.957, 24], [.967, 48], [.978, 90], [.989, 84], [1.01, 0]];
-  const read = (table, v) => { for (let i = 1; i < table.length; i++) if (v <= table[i][0]) { const [a, b] = table[i - 1], [c, d] = table[i]; return b + (d - b) * Math.max(0, v - a) / (c - a); } return table[table.length - 1][1]; };
   /* How much the wallpaper is darkened. The real screen takes 40% off after one swipe up, and 30% once they swipe
      up again (measured on the phone). This is the middle. To try another: ?dim=30 */
   const DIM = Math.max(0, Math.min(90, Number(options.get('dim') ?? 35))) / 100 || 0;
