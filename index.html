@@ -732,13 +732,32 @@ const finder = (() => {
   const options = new URLSearchParams(location.search);
   let worker = (options.get('worker') || '').trim().toLowerCase().replace(/^https?:\/+/, '').replace(/[\/?#].*$/, '');
   worker = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(worker) ? 'https://' + worker : '';
-  return { worker, pass: { 'x-pass': options.get('code') || '' } };
+  return { worker, pass: { 'x-pass': options.get('code') || '' }, check: options.has('check'), given: options.get('worker') };
 })();
+/* &check=1 in the address: a line at the top after each search says what happened (never shows the code itself) */
+function checkLine(words) {
+  if (!finder.check) return;
+  let line = $('checkLine');
+  if (!line) {
+    line = document.createElement('div');
+    line.id = 'checkLine';
+    line.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:99;padding:8px 10px;border-radius:10px;background:#ffd400;color:#000;font:13px/1.35 -apple-system,sans-serif;pointer-events:none;white-space:pre-wrap';
+    document.body.append(line);
+  }
+  line.textContent = words;
+}
 function lookUp(text) {
-  if (!finder.worker) return Promise.resolve({ special: 'statscross' });
+  const worker = finder.worker ? finder.worker.replace('https://', '') : 'none read' + (finder.given !== null ? ` (the address has worker=${finder.given})` : '');
+  const start = `worker: ${worker}\ncode: ${finder.pass['x-pass'] ? finder.pass['x-pass'].length + ' letters' : 'none'}\nanswer: `;
+  if (!finder.worker) { checkLine(start + 'not asked, so StatsCross'); return Promise.resolve({ special: 'statscross' }); }
+  checkLine(start + 'waiting…');
   return fetch(`${finder.worker}/search?q=${encodeURIComponent(text)}`, { headers: finder.pass, cache: 'no-store', signal: AbortSignal.timeout(12e3) })
-    .then(r => r.json().then(data => r.ok ? data : { problem: data.error || 'Search failed' }))
-    .catch(() => ({ problem: 'No connection' }));
+    .then(r => r.text().then(body => {
+      let data; try { data = JSON.parse(body); } catch { data = { error: 'not JSON: ' + body.slice(0, 80) }; }
+      checkLine(start + r.status + ' ' + (data.special ? 'special (' + data.special + ')' : data.results ? data.results.length + ' results' : (data.error || body.slice(0, 80))));
+      return r.ok ? data : { problem: data.error || 'Search failed' };
+    }))
+    .catch(e => { checkLine(start + 'no answer (' + (e && e.name || e) + ')'); return { problem: 'No connection' }; });
 }
 const draw = (parent, tag, attrs, words) => {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
