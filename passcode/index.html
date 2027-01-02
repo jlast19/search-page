@@ -1074,9 +1074,10 @@ addEventListener('pageshow', e => { if (auto.on && e.persisted) { leftToAdd = le
     pixelsWide = Math.min(info?.screen?.nativeWidth || 0, info?.screen?.nativeHeight || 0); fitScreen();   /* shows if the iPhone is zoomed */
     useLanguage(info?.locale?.languages);   /* the phone's own list, in case the page sees another one */
   })().catch(() => {});
+  const asked = Promise.resolve().then(() => Aura.capabilities()).catch(() => null);   /* asked at the same time, not after: the share sheet comes up sooner */
   if (await Promise.race([phone, wait(1500)])) return;
   showPage();
-  let caps = null; try { caps = await Aura.capabilities(); } catch {}
+  const caps = await asked;
   if (!caps || !caps.appClip) return;
   canClose = !!caps.quit;
   try { Aura.orientation.lock('portrait')?.catch(() => {}); } catch {}   /* don't wait on the lock: let the share sheet come up */
