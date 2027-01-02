@@ -826,20 +826,11 @@ async function lookForRecent() {
    and opens the App Clip again. The page picks it up there, has the Worker remove the clock, and shows it. Nothing is kept ---- */
 const photo = { on: false, busy: false, file: null, round: 0, tries: 0, worker: (options.get('worker') || '').trim().toLowerCase().replace(/^https?:\/+/, '').replace(/[\/?#].*$/, '') };   /* with or without https:// */
 if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(photo.worker)) photo.worker = 'https://' + photo.worker; else { photo.wrong = options.has('worker'); photo.worker = ''; }
-const order = () => { const o = recall('order'); return o && Date.now() - o.at < 5 * 60e3 ? o : null; };   /* the Worker keeps a wallpaper for 5 minutes */
-/* 20 random characters and 20 made with the code from the address: that is how the Worker knows this page may start Flux.
-   Made ahead of time, because a tap can't wait for it */
+/* No order number: the shortcut drops the wallpaper in one box at the Worker and this page picks it up with the code from the address.
+   Waits up to 15 minutes, as adding the shortcut can take a while. The Worker itself throws a wallpaper away 5 minutes after it came */
+const order = () => { const o = recall('order'); return o && Date.now() - o.at < 15 * 60e3 ? o : null; };
+const BOX = 'box', pass = { 'x-pass': options.get('code') || '' };
 const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
-let nextOrder = null;
-async function prepareOrder() {
-  nextOrder = null;
-  try {
-    const start = 'pc' + hex(crypto.getRandomValues(new Uint8Array(10))), text = new TextEncoder();
-    const key = await crypto.subtle.importKey('raw', text.encode(options.get('code') || ''), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    nextOrder = start + hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, text.encode(start))).slice(0, 10));
-  } catch {}   /* then the page cuts the wallpaper and starts Flux itself */
-}
-if (photo.worker) prepareOrder();
 /* ---- The share sheet that adds the shortcut. The real file is not in this public page: the Worker fetches it from
    iCloud (&add=<link> gives its id, &worker=<address> and &code=<pass> reach the Worker) and hands it to Shortcuts.
    Fetched once at load; the bytes don't expire, only iCloud's download link does, and the Worker gets a fresh one each call ---- */
@@ -880,7 +871,7 @@ async function autoOpenShare() {
   autoOpened = true;
   let s = null; try { s = await shortcutReady; } catch {}
   if (!s || recall('shortcutAdded')) return;   /* no file yet, or it was added while the file loaded */
-  const id = newOrder(); copy(id);     /* ready the order + clipboard: when you run the shortcut it drops under an id the page is watching */
+  newOrder();     /* empties the box and starts waiting: when you run the shortcut it drops the wallpaper there */
   for (const ms of [0, 200, 500, 1000, 1800]) {   /* try the instant the file is ready, then retry while the clip settles */
     if (ms) await wait(ms);
     if (document.hidden) return;        /* the sheet, or Shortcuts, already took over */
@@ -888,9 +879,14 @@ async function autoOpenShare() {
   }
 }
 function newOrder() {
-  const id = nextOrder || 'pc' + hex(crypto.getRandomValues(new Uint8Array(20)));
-  prepareOrder();
-  store('order', { id, at: Date.now() }); store('added', true); photo.file = null; photo.tries = 0; photo.left = false; photo.round++;
+  const id = BOX, at = Date.now();
+  /* Empties the box. The Worker answers with its own time: only a wallpaper that comes after it counts, as Cloudflare
+     can still show an old one for a minute. The phone's clock isn't used, it can be off */
+  fetch(`${photo.worker}/pick?id=${BOX}`, { method: 'DELETE', headers: pass }).then(r => {
+    const now = Number(r.headers.get('X-Now')), o = recall('order');
+    if (now && o && o.at === at) store('order', { ...o, since: now });
+  }).catch(() => {});
+  store('order', { id, at }); store('added', true); photo.file = null; photo.tries = 0; photo.left = false; photo.round++;
   return id;
 }
 /* No pop up: the first tap anywhere adds the shortcut (or runs it, when there is no &add= link). After that, taps work the keypad */
@@ -903,13 +899,13 @@ $('tap').onclick = e => {
   if (e.clientX > circles.left && e.clientX < circles.right && e.clientY > circles.top && e.clientY < circles.bottom) { flipDigits(); return; }   /* on the circles: 4 or 6, and the next tap still gets the wallpaper */
   $('tap').hidden = true; $('setup').hidden = true;
   if (addId) {   /* the &add= setup: the share sheet only adds the shortcut; you run it from Shortcuts, which reopens here with the wallpaper on its way */
-    const id = newOrder(); copy(id);   /* ready the order + clipboard so the shortcut, when you run it, drops under an id the page is watching */
+    newOrder();   /* empties the box and starts waiting for the shortcut */
     if (!recall('shortcutAdded')) shareShortcut().then(ok => { if (ok) store('shortcutAdded', true); else location.href = 'https://www.icloud.com/shortcuts/' + addId; waitForTap(); });
     else { complain('Run the shortcut to get your wallpaper'); waitForTap(); }
     return;
   }
-  const id = newOrder(); copy(id);   /* no &add=: the page runs the shortcut itself. Pressing play gives it no input, so it takes the number from the clipboard */
-  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}&input=text&text=${id}`;
+  newOrder();   /* no &add=: the page runs the shortcut itself */
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(auto.name)}`;
   setTimeout(() => { if (!document.hidden && !photo.left) { store('order', null); waitForTap(); } }, 4000);   /* Shortcuts didn't open: the next tap tries again */
 };
 function startPhoto() { photo.on = true; $('setup').hidden = true; if (order()) pickUp(); else { waitForTap(); autoOpenShare(); } }
@@ -919,9 +915,9 @@ async function pickUp() {
   if (!o || photo.busy) return;
   $('tap').hidden = true; complain('Getting wallpaper…');
   for (let n = 0; round === photo.round && !document.hidden && order(); n++) {
-    let r = null; try { r = await fetch(`${photo.worker}/pick?id=${o.id}&try=${photo.tries++}`, { cache: 'no-store', signal: AbortSignal.timeout(15e3) }); } catch {}
+    let r = null; try { r = await fetch(`${photo.worker}/pick?id=${o.id}&since=${(recall('order') || o).since || 0}&try=${photo.tries++}`, { headers: pass, cache: 'no-store', signal: AbortSignal.timeout(15e3) }); } catch {}
     if (round !== photo.round) return;
-    if (r && r.ok) { let got = null; photo.flux = r.headers.get('X-Maker') === 'flux'; photo.job = Number(r.headers.get('X-Cut')) ? { cut: Number(r.headers.get('X-Cut')), url: `${photo.worker}/clean?id=${o.id}&try=${photo.tries - 1}` } : null; try { got = await r.blob(); } catch {} if (got && round === photo.round) return cleanPhoto(got); }
+    if (r && r.ok) { let got = null; photo.flux = r.headers.get('X-Maker') === 'flux'; photo.job = Number(r.headers.get('X-Cut')) ? { cut: Number(r.headers.get('X-Cut')), url: `${photo.worker}/clean?id=${o.id}&at=${r.headers.get('X-At') || 0}&try=${photo.tries - 1}` } : null; try { got = await r.blob(); } catch {} if (got && round === photo.round) return cleanPhoto(got); }
     if (n === 8) { complain('Nothing yet. Tap to start over'); waitForTap(); }   /* keeps looking meanwhile */
     await wait(2000);
   }
@@ -1007,7 +1003,7 @@ async function cleanPhoto(file) {
   photo.busy = true; photo.file = file; $('tap').hidden = true; complain('Removing the clock…');
   let problem = 'Couldn\'t open that photo';
   const job = photo.job; photo.job = null;
-  const early = job && fetch(job.url, { signal: AbortSignal.timeout(120e3) }).catch(() => null);
+  const early = job && fetch(job.url, { headers: pass, signal: AbortSignal.timeout(120e3) }).catch(() => null);
   try {
     const full = await loadPicture(file);
     if (photo.flux) {
@@ -1046,7 +1042,7 @@ async function buzz() {
 function finishPhoto() {   /* the wallpaper is on the screen: Cloudflare can forget it */
   setTimeout(buzz, 60);   /* once it has been drawn */
   const o = order(); photo.file = null; store('order', null);
-  if (o) fetch(`${photo.worker}/pick?id=${o.id}`, { method: 'DELETE' }).catch(() => {});
+  if (o) fetch(`${photo.worker}/pick?id=${o.id}`, { method: 'DELETE', headers: pass }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) photo.left = true; });
 document.addEventListener('visibilitychange', () => { if (photo.on && !document.hidden && !photo.busy && !picture && !photo.file && order()) pickUp(); });
