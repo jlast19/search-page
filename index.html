@@ -99,6 +99,10 @@ try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
   .only1, .aiDots, .aiBars, #results[data-load="1"] :is(.from2, .hit), #results:is([data-load="1"], [data-load="2"], [data-load="3"], [data-load="4"]) .from5, #results[data-load="1"] .hit { display:none; }
   #results[data-load="1"] .only1, #results:is([data-load="2"], [data-load="4"]) .aiDots, #results:is([data-load="3"], [data-load="4"]) .aiBars { display:inline; }
   #results[data-load="4"] .aiBars { transform:translateY(65.5px); }
+  /* Real results (from the Worker) instead of the StatsCross page: its results, AI Overview and link step aside */
+  #results[data-kind="real"] :is(.fake, .aiDots, .aiBars), #results[data-kind="real"] #statscross, #results:not([data-kind="real"]) #real { display:none !important; }
+  #results[data-load="1"] #real { visibility:hidden; }   /* laid out (so words can be measured) but not shown yet */
+  #real .tap { cursor:pointer; -webkit-tap-highlight-color:transparent; }
   .aiDots circle { animation:dot .75s ease-in-out infinite alternate; }
   .aiDots circle:nth-child(2) { animation-delay:.2s; } .aiDots circle:nth-child(3) { animation-delay:.4s; }
   .aiSweep { animation:sweep 1.5s linear both; }
@@ -294,9 +298,11 @@ try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
       <button class="open" id="open" aria-label="Search: no"></button>
     </div>
 
-    <!-- Last page: always these results, with whatever was searched in the search bar -->
+    <!-- Last page: these StatsCross results with whatever was searched, or (with &worker= and &code= in the address) real
+         results for every search except the ones listed in the Worker -->
+
     <div class="page off" id="results">
-      <svg viewBox="0 0 924 1974" fill="var(--c-e6e7ed)">
+      <svg id="resultsArt" viewBox="0 0 924 1974" fill="var(--c-e6e7ed)">
         <defs><clipPath id="ic1"><circle cx="71" cy="771" r="32.5"/></clipPath><clipPath id="ic2"><circle cx="71" cy="1309" r="32.5"/></clipPath></defs>
         <use href="#header"/>
         <text id="topText" x="152" y="328" font-size="41"></text>
@@ -322,7 +328,7 @@ try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
         <rect y="479" width="924" height="2" fill="var(--c-525358)"/>
 
         <!-- The two results, placed with the measurements from the picture they came from -->
-        <g class="from2" transform="translate(0 -203)">
+        <g class="from2 fake" transform="translate(0 -203)">
           <!-- Result 1 -->
           <image x="38" y="738" width="66" height="66" clip-path="url(#ic1)" href="data:image/png;base64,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"/><circle cx="71" cy="771" r="32.5" fill="none" stroke="var(--c-525358)" stroke-width="1.5"/>
           <text x="133" y="765" font-size="37.500" textLength="258">statscross.com</text>
@@ -357,7 +363,7 @@ try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
         </g>
 
         <!-- AI Overview (unchanged, just lower because the new results are taller) -->
-        <g class="from5" transform="translate(0 144)">
+        <g class="from5 fake" transform="translate(0 144)">
         <path fill="var(--c-a8c7fa)" d="M54 1462q3 12 15 15q-12 3-15 15q-3-12-15-15q12-3 15-15z"/>
         <text x="81" y="1490.500" font-size="37.500" font-weight="500" fill="var(--c-a9aab0)" textLength="208">AI Overview</text>
         <g class="mark" fill="var(--c-203ca0)"><rect x="548" y="1549" width="329" height="57" rx="8"/><rect x="38" y="1613" width="376" height="57" rx="8"/></g>
@@ -375,6 +381,8 @@ try { if (window.Aura && localStorage.getItem('used')) becomeLamp(); } catch {}
         </g>
         <path stroke="var(--c-99c3ff)" stroke-width="2.500" d="M38 1723H349M410 1723H691"/>
         </g>
+        <!-- Real results, drawn by the script with the same sizes and colors as the two above -->
+        <g id="real"></g>
       </svg>
       <button class="open" id="openAgain" aria-label="Search again"></button>
       <a class="hit" id="statscross" href="https://statscross.com/livexl" aria-label="StatsCross — statistics across streaming platforms"></a>
@@ -553,6 +561,7 @@ function closeTyping() {
    the results with the bottom bar rising, dots and shimmering bars for the AI Overview, and last the overview itself ---- */
 let loadSteps = [];
 function stopLoading() {
+  loadRound++;   /* results still on their way are dropped */
   for (const t of loadSteps) clearTimeout(t);
   loadSteps = [];
   delete $('results').dataset.load;
@@ -560,20 +569,31 @@ function stopLoading() {
   bar.classList.remove('waiting', 'arriving', 'loading', 'loaded');
   bar.style.removeProperty('--done');
 }
-function startLoading() {
-  const bar = document.querySelector('.bar'), at = (ms, step) => loadSteps.push(setTimeout(step, ms));
+/* With real results, the page waits at the moment the results appear until they are here (the gray tabs and the bar stay up
+   meanwhile, as on a slow connection), then goes on with the same steps and times */
+let loadRound = 0;
+function startLoading(coming) {
+  const bar = document.querySelector('.bar'), round = ++loadRound, at = (ms, step) => loadSteps.push(setTimeout(step, ms));
   const stage = n => $('results').dataset.load = n, line = done => bar.style.setProperty('--done', done + '%');
   at(330, () => { stage(1); bar.classList.add('waiting'); showPage(true); closeTyping(); });
-  at(460, () => { stage(2); bar.classList.replace('waiting', 'arriving'); });
-  at(560, () => { line(13); bar.classList.add('loading'); });
-  at(710, () => { stage(3); bar.classList.remove('arriving'); });
-  at(930, () => stage(4));
-  at(1160, () => { stage(5); line(16); });
-  at(1410, () => line(48));
-  at(1480, () => line(91));
-  at(1530, () => line(100));
-  at(2060, () => { bar.classList.add('loaded'); bar.classList.remove('loading'); });
-  at(2350, stopLoading);
+  const rest = () => {   /* every step after the results appear, counted from the moment they are here */
+    const later = (ms, step) => at(ms - 460, step);
+    later(460, () => { stage(2); bar.classList.replace('waiting', 'arriving'); });
+    later(560, () => { line(13); bar.classList.add('loading'); });
+    later(710, () => { stage(3); bar.classList.remove('arriving'); });
+    later(930, () => stage(4));
+    later(1160, () => { stage(5); line(16); });
+    later(1410, () => line(48));
+    later(1480, () => line(91));
+    later(1530, () => line(100));
+    later(2060, () => { bar.classList.add('loaded'); bar.classList.remove('loading'); });
+    later(2350, stopLoading);
+  };
+  Promise.all([coming, new Promise(done => setTimeout(done, 460))]).then(([found]) => {
+    if (round !== loadRound) return;   /* another search started, or the page was left, meanwhile */
+    showFound(found);
+    rest();
+  });
 }
 function searchFor(text) {
   text = text.trim();
@@ -581,7 +601,7 @@ function searchFor(text) {
   setRecent([text, ...without(text)]);
   lastSearch = text;
   stopLoading();
-  startLoading();
+  startLoading(lookUp(text));
 }
 /* ---- Last page ---- */
 let onResults = false, lastSearch = '';
@@ -656,27 +676,38 @@ function fitSite(frame) {
   }
   if (height) $('site').style.setProperty('--site-end', parseFloat(getComputedStyle($('site')).paddingBottom) + room - height + 'px');
 }
-function openSite() {
+/* Opens a site inside the page: StatsCross (with no link given), or a real result. The address in the bar is measured
+   from Safari's bar for "statscross.com"; other addresses are centered on the same spot */
+let siteLink = '';
+function openSite(link) {
   if (app.classList.contains('onsite')) return;
   stopLoading();
+  const ours = !link;
+  siteLink = link || $('statscross').href;
   const frame = document.createElement('iframe');
-  frame.title = 'StatsCross';
+  frame.title = ours ? 'StatsCross' : 'Result';
   frame.allow = 'clipboard-write; web-share; fullscreen';
-  frame.src = $('statscross').href;
+  frame.src = siteLink;
   $('site').replaceChildren(frame);
-  fitSite(frame);
+  if (ours) fitSite(frame); else $('site').style.removeProperty('--site-end');
   $('site').scrollTop = 0;
   app.classList.add('onsite');
   shrinkBar(false);
   whiteTop(true);
   $('barIcon').style.display = 'none';
-  /* the address, measured from Safari's bar */
   const address = { x: 333, y: 1875.3, 'font-size': 38, 'font-weight': 600, textLength: 274 };
-  $('barText').textContent = 'statscross.com';
+  let shown = 'statscross.com'; if (!ours) try { shown = new URL(link).hostname.replace(/^www\./, ''); } catch {}
+  $('barText').textContent = shown;
   for (const name in address) $('barText').setAttribute(name, address[name]);
+  if (!ours) {
+    $('barText').removeAttribute('textLength');
+    const width = fitText($('barText'), shown, 420);
+    $('barText').setAttribute('x', 470 - width / 2);
+  }
 }
 function closeSite() {
   app.classList.remove('onsite');
+  siteLink = '';
   whiteTop(false);
   $('barIcon').style.display = '';
   $('barText').setAttribute('font-size', 46);
@@ -692,7 +723,126 @@ $('statscross').addEventListener('click', e => {
   openSite();
 });
 $('barBack').addEventListener('click', () => { if (app.classList.contains('onsite')) closeSite(); else if (onResults) showPage(false); });
-$('barReload').addEventListener('click', () => { const frame = document.querySelector('#site iframe'); if (frame) frame.src = $('statscross').href; });
+$('barReload').addEventListener('click', () => { const frame = document.querySelector('#site iframe'); if (frame) frame.src = siteLink || $('statscross').href; });
+
+/* ---- Real results. With &worker= and &code= in the address, every search goes to the Worker, which asks Brave, or answers
+   "special" for the searches listed there: those get the StatsCross page above. Without them, every search gets it, as before.
+   The results are drawn with the sizes and colors of the two StatsCross results, measured from a Google screenshot ---- */
+const finder = (() => {
+  const options = new URLSearchParams(location.search);
+  let worker = (options.get('worker') || '').trim().toLowerCase().replace(/^https?:\/+/, '').replace(/[\/?#].*$/, '');
+  worker = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(worker) ? 'https://' + worker : '';
+  return { worker, pass: { 'x-pass': options.get('code') || '' } };
+})();
+function lookUp(text) {
+  if (!finder.worker) return Promise.resolve({ special: 'statscross' });
+  return fetch(`${finder.worker}/search?q=${encodeURIComponent(text)}`, { headers: finder.pass, cache: 'no-store', signal: AbortSignal.timeout(12e3) })
+    .then(r => r.json().then(data => r.ok ? data : { problem: data.error || 'Search failed' }))
+    .catch(() => ({ problem: 'No connection' }));
+}
+const draw = (parent, tag, attrs, words) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const name in attrs) node.setAttribute(name, attrs[name]);
+  if (words !== undefined) node.textContent = words;
+  parent.append(node);
+  return node;
+};
+/* Brave marks the searched words with <strong>. Read as plain pieces, never as page code */
+function pieces(html) {
+  const out = [], walk = (node, bold) => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) for (const word of n.textContent.split(/(\s+)/)) { if (word) out.push({ word, bold }); }
+      else if (n.nodeType === 1) walk(n, bold || /^(strong|b)$/i.test(n.tagName));
+    }
+  };
+  walk(new DOMParser().parseFromString('<body>' + (html || ''), 'text/html').body, false);
+  return out;
+}
+/* Fills lines up to a width, the way Google wraps, and ends the last allowed line with … */
+function wrapLines(parent, pieceList, attrs, width, most, boldAttrs) {
+  const space = p => /^\s+$/.test(p.word);
+  const probe = draw(parent, 'text', attrs);
+  const fill = (node, list) => { node.replaceChildren(); for (const p of list) draw(node, 'tspan', p.bold && boldAttrs ? boldAttrs : {}, p.word); };
+  const fits = list => { fill(probe, list); return probe.getComputedTextLength() <= width; };
+  const lines = [];
+  let line = [], cut = false;
+  for (let i = 0; i < pieceList.length; i++) {
+    const p = pieceList[i];
+    if (!line.length && space(p)) continue;   /* no space at the start of a line */
+    if (!line.length || fits([...line, p])) { line.push(p); continue; }   /* a word longer than a line still gets one */
+    while (line.length && space(line[line.length - 1])) line.pop();
+    lines.push(line);
+    line = space(p) ? [] : [p];
+    if (lines.length === most) { cut = pieceList.slice(i).some(q => !space(q)); line = []; break; }
+  }
+  while (line.length && space(line[line.length - 1])) line.pop();
+  if (line.length) lines.push(line);
+  if (cut) {   /* more words than lines: end the last one with … */
+    const last = lines[lines.length - 1], dots = { word: '…', bold: false };
+    while (last.length > 1 && !fits([...last, dots])) last.pop();
+    while (last.length > 1 && space(last[last.length - 1])) last.pop();
+    last.push(dots);
+  }
+  probe.remove();
+  return { lines, fill };
+}
+const MONTHS = { january: 'Jan', february: 'Feb', march: 'Mar', april: 'Apr', may: 'May', june: 'Jun', july: 'Jul', august: 'Aug', september: 'Sep', october: 'Oct', november: 'Nov', december: 'Dec' };
+const shortDate = age => (age || '').replace(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i, m => MONTHS[m.toLowerCase()]);
+function showFound(found) {
+  const kind = found && !found.special ? 'real' : 'special';
+  $('results').dataset.kind = kind;
+  const real = $('real'), art = $('resultsArt');
+  real.replaceChildren();
+  if (kind === 'special') { art.setAttribute('viewBox', '0 0 924 1974'); return; }
+  const list = found.results || [];
+  let y = 535;   /* where the first result's icon starts, as on the StatsCross page */
+  if (!list.length) {   /* Google's words when nothing is found, or a plain note when the search didn't go through */
+    const note = found.problem ? [{ word: 'Couldn\u2019t load results. Tap the search bar to try again.', bold: false }]
+      : pieces(`Your search - <strong>${lastSearch.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;')}</strong> - did not match any documents.`);
+    const spot = { x: 38, 'font-size': '42.500' }, { lines, fill } = wrapLines(real, note, spot, 846, 4, { 'font-weight': 700 });
+    lines.forEach((l, n) => fill(draw(real, 'text', { ...spot, y: y + 60 + n * 63 }), l));
+    art.setAttribute('viewBox', '0 0 924 1974');
+    return;
+  }
+  list.forEach((r, n) => {
+    const top = y, g = draw(real, 'g', {});
+    /* icon: Google's own favicon service, in a white circle with a thin ring, as Google shows it */
+    const clip = draw(draw(g, 'defs', {}), 'clipPath', { id: 'realIcon' + n });
+    draw(clip, 'circle', { cx: 71, cy: top + 33, r: 32.5 });
+    draw(g, 'circle', { cx: 71, cy: top + 33, r: 32.5, fill: '#fff' });
+    draw(g, 'image', { x: 49, y: top + 11, width: 44, height: 44, 'clip-path': `url(#realIcon${n})`, href: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(r.host)}&sz=64` });
+    draw(g, 'circle', { cx: 71, cy: top + 33, r: 32.5, fill: 'none', stroke: 'var(--c-525358)', 'stroke-width': 1.5 });
+    fitText(draw(g, 'text', { x: 133, y: top + 27, 'font-size': '37.500' }), r.site, 690);
+    fitText(draw(g, 'text', { class: 'helv', x: 133, y: top + 69.5, 'font-size': 32, fill: 'var(--c-b9bac0)' }), r.shown, 690);
+    const dots = draw(g, 'g', { fill: 'var(--c-a9aab0)' });
+    for (const d of [20, 30.5, 41]) draw(dots, 'circle', { cx: 869, cy: top + d, r: 4 });
+    /* title: up to 3 lines */
+    const title = wrapLines(g, pieces(r.title), { x: 38, 'font-size': 60 }, 846, 3);
+    let base = top + 166.5;
+    title.lines.forEach((l, i) => title.fill(draw(g, 'text', { x: 38, y: base + i * 74, 'font-size': 60, fill: 'var(--c-99c3ff)' }), l));
+    let last = base + (title.lines.length - 1) * 74;
+    /* the words under it: up to 3 lines, with the date in front when there is one */
+    const words = [...(r.age ? pieces(shortDate(r.age) + ' \u2014 ') : []), ...pieces(r.text)];
+    if (words.length) {
+      const text = wrapLines(g, words, { class: 'helv', x: 38, 'font-size': '37.500' }, 846, 3, { 'font-weight': 600, fill: 'var(--c-a6a7ab)' });
+      base = last + 79;
+      text.lines.forEach((l, i) => text.fill(draw(g, 'text', { class: 'helv', x: 38, y: base + i * 53, 'font-size': '37.500', fill: 'var(--c-9a9ba1)' }), l));
+      last = base + (text.lines.length - 1) * 53;
+    }
+    const line = last + 42;
+    draw(g, 'rect', { y: line, width: 924, height: 14, fill: 'var(--c-161719)' });
+    const tap = draw(g, 'rect', { class: 'tap', x: 0, y: top - 30, width: 924, height: line - top + 30, fill: 'transparent' });
+    tap.addEventListener('click', () => openSite(r.url));
+    y = line + 14 + 57;
+  });
+  art.setAttribute('viewBox', `0 0 924 ${Math.max(1974, Math.ceil(y + 40))}`);
+}
+
+/* What face down opens in real Safari (the face-down part itself is further down, unchanged): only a website that is open
+   inside the page (StatsCross or a real result, at the address it was opened at). On the Google pages it does nothing */
+function safariLink() {
+  return app.classList.contains('onsite') ? siteLink || $('statscross').href : '';
+}
 document.fonts.ready.then(() => setBar(onResults ? lastSearch : 'no'));
 
 /* ---- Recent searches: kept only on this device ---- */
@@ -915,10 +1065,12 @@ barParts.g2.addEventListener('click', () => {
   flash.classList.add('lit');
 });
 
-/* ---- Face down: laying the phone on its screen opens StatsCross in the real Safari app ---- */
+/* ---- Face down: laying the phone on its screen opens the website that is open in the page in the real Safari app
+   (see safariLink); with no website open it does nothing ---- */
 let askingMotion = false, faceDownSince = 0, faceDownDone = false;
 function openInSafari() {
-  location.href = $('statscross').href.replace(/^https:/, 'x-safari-https:');   /* iPhone-only address that means "open this in Safari" */
+  const link = safariLink();
+  if (link) location.href = link.replace(/^https?:/, 'x-safari-$&');   /* iPhone-only address that means "open this in Safari" */
 }
 function onTilt(e) {
   if (isLamp() || e.beta === null || e.gamma === null) return;
